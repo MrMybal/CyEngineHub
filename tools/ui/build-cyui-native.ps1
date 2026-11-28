@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$OutputRoot, [string]$SourcesRoot, [string]$CMake, [string]$CyMcpSource = $env:CYHUB_CYMCP_SOURCE, [switch]$ConfigureOnly)
+param([string]$OutputRoot, [string]$SourcesRoot, [string]$CMake, [string]$CyMcpSource = $env:CYHUB_CYMCP_SOURCE, [string]$CurlRoot = $env:CURL_ROOT, [switch]$ConfigureOnly)
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $nativeRoot = Join-Path $repoRoot 'native/CyEngineHub.CyUI'
@@ -9,7 +9,7 @@ if (!$OutputRoot) { $OutputRoot = Join-Path $repoRoot 'artifacts/cyui-native' }
 if (!$CMake) {
     $command = Get-Command cmake -ErrorAction SilentlyContinue
     if ($command) { $CMake = $command.Source }
-    elseif ($IsWindows -or $env:OS -eq 'Windows_NT') {
+    elseif ($env:OS -eq 'Windows_NT') {
         $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
         $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
         $CMake = Join-Path $installation 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
@@ -39,15 +39,24 @@ function Get-PinnedSource($name, $dependency, $localSource = '') {
 }
 $workspaceRoot = Split-Path -Parent $repoRoot
 $cyuiLocal = Join-Path $workspaceRoot 'CyImgui_Interface'
-$cyui = if (($IsWindows -or $env:OS -eq 'Windows_NT') -and (Test-Path -LiteralPath $cyuiLocal) -and
+# A shared checkout may have uncommitted work: clone only its committed objects.
+$cyuiCommittedSource = ''
+if (Test-Path -LiteralPath $cyuiLocal -PathType Container) {
+    $localCommit = "$($lock.cyui.revision)^{commit}" | & git -C $cyuiLocal cat-file '--batch-check=%(objectname)'
+    if ($LASTEXITCODE -eq 0 -and $localCommit -eq $lock.cyui.revision) { $cyuiCommittedSource = $cyuiLocal }
+}
+$cyui = if (($env:OS -eq 'Windows_NT') -and (Test-Path -LiteralPath $cyuiLocal) -and
     (& git -C $cyuiLocal rev-parse HEAD) -eq $lock.cyui.revision -and
     @(& git -C $cyuiLocal status --porcelain --untracked-files=no).Count -eq 0) { $cyuiLocal }
-else { Get-PinnedSource 'CyUI' $lock.cyui }
+else { Get-PinnedSource 'CyUI' $lock.cyui $cyuiCommittedSource }
+$cyuiRevision = & git -C $cyui rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $cyuiRevision -ne $lock.cyui.revision) { throw 'CyUI revision does not match the dependency lock.' }
 $cimgui = Get-PinnedSource 'cimgui' $lock.cimgui
 $sdkLocal = Join-Path $workspaceRoot 'CyMCPSDK'
 if (!$CyMcpSource -and (Test-Path -LiteralPath $sdkLocal -PathType Container)) {
     $CyMcpSource = $sdkLocal
 }
+$sdkDependencyRoot = $CyMcpSource
 $CyMcpSource = Get-PinnedSource 'CyMCPSDK' $lock.cymcp $CyMcpSource
 $sdkRevision = & git -C $CyMcpSource rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $sdkRevision -ne $lock.cymcp.revision -or
@@ -59,8 +68,37 @@ if ($LASTEXITCODE -ne 0) { throw 'Pinned ImGui submodule could not be prepared.'
 $imguiRevision = & git -C (Join-Path $cimgui 'imgui') rev-parse HEAD
 if ($imguiRevision -ne $lock.imgui.revision) { throw 'ImGui submodule does not match the C# ABI lock.' }
 if (@(& git -C (Join-Path $cimgui 'imgui') status --porcelain --untracked-files=no).Count -ne 0) { throw 'Pinned ImGui sources have local modifications.' }
-$options = @('-S', $nativeRoot, '-B', $OutputRoot, "-DCYHUB_CYUI_SOURCE=$cyui", "-DCYHUB_CIMGUI_SOURCE=$cimgui", "-DCYHUB_CYMCP_SOURCE=$CyMcpSource", "-DCYHUB_CYMCP_REVISION=$sdkRevision", '-DCMAKE_BUILD_TYPE=Release')
-if ($IsWindows -or $env:OS -eq 'Windows_NT') { $options += @('-G', 'Visual Studio 17 2022', '-A', 'x64', '-T', 'v143') }
+$options = @('-S', $nativeRoot, '-B', $OutputRoot, "-DCYHUB_CYUI_SOURCE=$cyui", "-DCYHUB_CYUI_REVISION=$cyuiRevision", "-DCYHUB_CIMGUI_SOURCE=$cimgui", "-DCYHUB_CYMCP_SOURCE=$CyMcpSource", "-DCYHUB_CYMCP_REVISION=$sdkRevision", '-DCMAKE_BUILD_TYPE=Release')
+if ($env:OS -eq 'Windows_NT') { $options += @('-G', 'Visual Studio 17 2022', '-A', 'x64', '-T', 'v143') }
+# Keep the bridge's static MSVC runtime: build a matching libcurl from its pinned
+# source archive rather than picking an arbitrary development binary from the SDK.
+if (!$CurlRoot -and ($env:OS -eq 'Windows_NT')) {
+    $curlName = "curl-$($lock.curl.version)"
+    $CurlRoot = Join-Path $OutputRoot "$curlName-mt"
+    if (!(Test-Path -LiteralPath (Join-Path $CurlRoot 'lib/cmake/CURL/CURLConfig.cmake'))) {
+        $curlArchive = Join-Path $SourcesRoot "$curlName.zip"
+        if (!(Test-Path -LiteralPath $curlArchive)) {
+            $localArchive = if ($sdkDependencyRoot) { Join-Path $sdkDependencyRoot ".tools/curl/$curlName.zip" } else { '' }
+            if ($localArchive -and (Test-Path -LiteralPath $localArchive)) { Copy-Item -LiteralPath $localArchive -Destination $curlArchive }
+            else { Invoke-WebRequest -Uri $lock.curl.url -OutFile $curlArchive -UseBasicParsing }
+        }
+        if ((Get-FileHash -LiteralPath $curlArchive -Algorithm SHA256).Hash -ne $lock.curl.sha256) { throw 'Unexpected libcurl source archive checksum.' }
+        $curlSource = Join-Path $SourcesRoot $curlName
+        if (!(Test-Path -LiteralPath (Join-Path $curlSource 'CMakeLists.txt'))) { Expand-Archive -LiteralPath $curlArchive -DestinationPath $SourcesRoot }
+        $curlBuild = Join-Path $OutputRoot "$curlName-build"
+        & $CMake -S $curlSource -B $curlBuild -G 'Visual Studio 17 2022' -A x64 -T v143 "-DCMAKE_INSTALL_PREFIX=$CurlRoot" `
+            -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DCURL_STATIC_CRT=ON -DBUILD_CURL_EXE=OFF `
+            -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF `
+            -DCURL_USE_SCHANNEL=ON -DCURL_USE_OPENSSL=OFF -DCURL_ZLIB=OFF -DCURL_ZSTD=OFF -DCURL_BROTLI=OFF `
+            -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF
+        if ($LASTEXITCODE -ne 0) { throw 'libcurl configuration failed.' }
+        & $CMake --build $curlBuild --config Release --parallel 2
+        if ($LASTEXITCODE -ne 0) { throw 'libcurl build failed.' }
+        & $CMake --install $curlBuild --config Release
+        if ($LASTEXITCODE -ne 0) { throw 'libcurl installation failed.' }
+    }
+}
+if ($CurlRoot) { $options += @("-DCURL_ROOT=$CurlRoot", "-DCURL_DIR=$CurlRoot/lib/cmake/CURL") }
 & $CMake @options
 if ($LASTEXITCODE -ne 0) { throw 'CyUI native configuration failed.' }
 if (!$ConfigureOnly) {

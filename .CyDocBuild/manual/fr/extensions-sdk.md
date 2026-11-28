@@ -5,7 +5,10 @@ description: Installez des extensions du hub et implémentez des étapes de pré
 section: Plugins et automatisation
 parent: plugins
 order: 18
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: plugins
+next: api-source-converter
 ---
 # Extensions du hub, scripts et SDK de conversion {#hub-extensions-scripts-and-conversion-sdk}
 

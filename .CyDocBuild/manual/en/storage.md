@@ -5,7 +5,10 @@ description: Read partial usage figures, plan quotas and safely clean generated 
 section: Settings and maintenance
 parent: settings
 order: 20
-revision: 2
+revision: 3
+kind: guide
+previous: settings
+next: app-updates
 ---
 # Storage, quotas and safe cleaning {#storage-quotas-and-safe-cleaning}
 
@@ -20,7 +23,7 @@ Increasing compression can reduce the final package but uses CPU/time and does n
 ## Safe Clean {#safe-clean}
 
 ```diagram
-{"type":"flow","title":"Workflow steps","nodes":[{"id":"step-0","label":"Analyze known locations and inspect partial flags","x":20,"y":20,"width":480},{"id":"step-1","label":"Prepare a plan for an allowed generated folder","x":20,"y":130,"width":480},{"id":"step-2","label":"Review exact path, bytes and permanent-deletion warning","x":20,"y":240,"width":480},{"id":"step-3","label":"Confirm; revalidation occurs before removal","x":20,"y":350,"width":480},{"id":"step-4","label":"Reanalyze after completion or cancellation","x":20,"y":460,"width":480}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}]}
+{"type":"flow","title":"Review a cleaning plan before permanent deletion","nodes":[{"id":"step-0","label":"Analyze known locations and inspect partial flags","x":20,"y":20,"width":480},{"id":"step-1","label":"Prepare a plan for an allowed generated folder","x":20,"y":130,"width":480},{"id":"step-2","label":"Review exact path, bytes and permanent-deletion warning","x":20,"y":240,"width":480},{"id":"step-3","label":"Confirm; revalidation occurs before removal","x":20,"y":350,"width":480},{"id":"step-4","label":"Reanalyze after completion or cancellation","x":20,"y":460,"width":480}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"Only supported generated folders are eligible. Review the exact path and reanalyze after a completed or canceled operation."}
 ```
 
 Safe Clean permanently deletes allowed generated output; it is not the Recycle Bin. Supported project targets include Intermediate, Binaries, DerivedDataCache, Saved/Logs, Saved/Cooked and Saved/StagedBuilds, plus the engine's Engine/DerivedDataCache. Regeneration can take time and require a working toolchain. Close users of the affected files first. A canceled clean may be partial.

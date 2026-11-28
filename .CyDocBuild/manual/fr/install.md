@@ -5,19 +5,22 @@ description: Choisissez les cibles, variantes, scripts et options de conflit ava
 section: Assets et bibliothèques
 parent: library
 order: 13
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: downloads
+next: conversion
 ---
 # Installer un pack dans des projets {#install-a-pack-into-projects}
 
 Installer copie/importe dans une cible. Télécharger stocke un package de bibliothèque. Convertir prépare éventuellement une autre représentation avant installation. Choisissez l’action adaptée au lieu de les confondre.
 
+**Objectif :** installer un petit pack de confiance dans un projet jetable et le vérifier dans l’éditeur. Préparez un projet enregistré, le moteur correspondant, un package local utilisable ou une variante téléchargeable autorisée, et assez de place pour la préparation et la destination. Sauvegardez tout projet existant que vous souhaitez modifier.
+
 ## Contrôler la fenêtre d’installation {#review-the-installation-window}
 
-1. Ouvrez la fiche produit/locale et choisissez Installer/configurer l’installation.
-2. Sélectionnez les projets réels. Recherche et filtre compatibles uniquement déterminent les cibles visibles ; désactivez le filtre pour examiner les autres.
-3. Vérifiez toutes les variantes proposées, versions moteur et plateformes. Un avertissement de compatibilité éclaire le choix ; ce n’est pas une absence de téléchargement.
-4. Choisissez méthode/chaîne par cible et ouvrez Configurer. Vérifiez moteurs source/cible, sous-dossier de destination et politique de conflits.
-5. Préférez le package local exact utilisable. Relisez transfert réseau éventuel et option de dérivé avant Installer dans les cibles.
+```steps
+{"items":[{"title":"Choisir une cible","body":"Ouvrez la fiche produit ou package local et choisissez Installer/configurer l’installation. Pour cet essai, sélectionnez un seul projet jetable. Recherche et filtre compatibles uniquement déterminent les cibles visibles.","result":"La cible sélectionnée affiche le chemin du projet et le moteur attendus.","troubleshooting":"Désactivez le filtre compatibles uniquement pour examiner les cibles masquées, puis vérifiez leur [association moteur](doc:projects)."},{"title":"Faire correspondre le package à la cible","body":"Examinez variante, version moteur et plateforme. Préférez le package local exact utilisable. Lisez les avertissements de compatibilité avant de choisir une autre variante.","result":"Vous savez quels fichiers locaux ou quel téléchargement l’opération utilisera.","troubleshooting":"Si le pack doit être téléchargé à nouveau, comparez son identité et son chemin aux [conditions de réutilisation locale](doc:downloads#local-reuse-and-restart-boundaries)."},{"title":"Contrôler méthode et conflits","body":"Choisissez la méthode ou chaîne pour cette cible. Ouvrez Configurer et vérifiez moteurs source/cible, sous-dossier de destination, politique de conflits et option de dérivé éventuelle.","result":"La méthode correspond au contenu et la destination est volontaire. Consultez d’abord la [conversion](doc:conversion) si un bridge est nécessaire."},{"title":"Confirmer et vérifier","body":"Choisissez Installer dans les cibles. Suivez Actions jusqu’à un état terminal, puis ouvrez le projet dans l’éditeur cible et examinez les assets installés.","result":"La tâche se termine et l’éditeur charge le contenu et les dépendances attendus.","troubleshooting":"Consultez [Vérifier le résultat](doc:install#verify-the-result) et le [dépannage](doc:troubleshooting#common-symptoms) si la tâche attend, échoue ou si du contenu manque dans l’éditeur."}]}
+```
 
 ## Scripts et forçage explicite {#scripts-and-explicit-force}
 

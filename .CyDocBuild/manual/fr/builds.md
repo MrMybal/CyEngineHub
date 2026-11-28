@@ -5,7 +5,10 @@ description: Générez les fichiers IDE, compilez des cibles et préparez les pr
 section: Moteurs et projets
 parent: projects
 order: 7
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: projects
+next: library
 ---
 # Builds, packaging et toolchains {#builds-packaging-and-toolchains}
 
@@ -13,11 +16,15 @@ Un build compile une cible ; générer les fichiers IDE produit une solution/esp
 
 ## Compiler un projet {#build-a-project}
 
+**Avant de commencer :** le projet doit être enregistré avec le bon moteur installé. Pour C++, terminez la génération des fichiers de projet et vérifiez compilateur/SDK. Fermez tout éditeur ou processus susceptible de verrouiller la sortie de compilation.
+
 1. Ouvrez sa fiche et vérifiez l’association moteur.
 2. Ouvrez Builds & Packaging. Choisissez un preset ou créez-en un avec cible, plateforme, configuration et opération.
 3. Pour un éditeur natif, utilisez la cible Editor du projet, la plateforme requise et Development/DebugGame selon le besoin. Shipping vise normalement le jeu, pas l’éditeur.
 4. Exécutez et suivez la progression de la fiche ou Actions. Cherchez la première erreur significative dans la sortie conservée, pas seulement le code final.
 5. Retour au projet quitte la sous-page. Le double-clic sur une action liée ou son lien projet rouvre la fiche pendant le travail.
+
+**Résultat attendu :** Actions indique une compilation terminée, et l’éditeur correspondant ouvre le projet sans signaler de module absent ou périmé. Pour le packaging, vérifiez séparément la sortie à l’emplacement d’archive choisi. En cas d’échec, lisez la première erreur et consultez [Solution ou compilation initiale absente](doc:builds#missing-solution-or-initial-build).
 
 Les presets de packaging exposent cook, stage, package, archive, Pak/IoStore, compression et prérequis lorsqu’ils sont pris en charge. Vérifiez chemins et réglages : cocher une option ne garantit pas son acceptation pour chaque moteur/plateforme. La cross-compilation nécessite la toolchain externe correspondante.
 

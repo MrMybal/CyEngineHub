@@ -4,7 +4,10 @@ title: Glossaire, confidentialité et licences
 description: Comprenez le vocabulaire, la confidentialité et les licences des composants.
 section: Référence
 order: 24
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: welcome
+next:
 ---
 # Glossaire, confidentialité et licences {#glossary-privacy-and-licenses}
 

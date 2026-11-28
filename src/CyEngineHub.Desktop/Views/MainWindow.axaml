@@ -3945,12 +3945,12 @@
                           <TextBlock Text="Mises à jour depuis le dépôt GitHub officiel. Les Alpha/Bêta sont proposées uniquement si vous activez les préversions." FontSize="10" Foreground="#8294A8" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                         <Border Grid.Column="1" Background="#123122" CornerRadius="6" Padding="9,5" VerticalAlignment="Center">
-                          <TextBlock Text="SHA-256 REQUIS" FontSize="9" FontWeight="Bold" Foreground="#65CFA1" />
+                          <TextBlock Text="CYINSTALLER" FontSize="9" FontWeight="Bold" Foreground="#65CFA1" />
                         </Border>
                       </Grid>
                       <StackPanel Spacing="5">
                         <TextBlock Text="DÉPÔT GITHUB" FontSize="9" FontWeight="Bold" Foreground="#70A8FA" />
-                        <TextBox Classes="path" Text="{Binding UpdateRepository, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="https://github.com/propriétaire/cyenginehub" />
+                        <TextBox Classes="path" Text="{Binding UpdateRepository}" IsReadOnly="True" PlaceholderText="https://github.com/propriétaire/cyenginehub" />
                         <TextBlock Text="Dépôt officiel : MrMybal/CyEngineHub. Désactivez la vérification au lancement pour rechercher les mises à jour uniquement à la demande." FontSize="9" Foreground="#718398" TextWrapping="Wrap" />
                       </StackPanel>
                       <Border Background="#0B121A" BorderBrush="#26394C" BorderThickness="1" CornerRadius="8" Padding="12">
@@ -4105,7 +4105,7 @@
           <TextBlock Text="L’installateur ne sera lancé qu’après l’arrêt complet de CyEngineHub et de ses services." FontSize="9" Foreground="#718398" VerticalAlignment="Center" TextWrapping="Wrap" />
           <Button Grid.Column="1" Classes="ghost" Content="Plus tard" Command="{Binding PostponeUpdateCommand}" />
           <Button Grid.Column="2" Classes="ghost" Content="Voir la release" Command="{Binding OpenAvailableUpdateReleaseCommand}" />
-          <Button Grid.Column="3" Classes="accent" Content="Télécharger et installer" Command="{Binding DownloadAndInstallUpdateCommand}" IsEnabled="{Binding CanInstallAvailableUpdate}" />
+          <Button Grid.Column="3" Classes="accent" Content="Ouvrir CyInstaller" Command="{Binding DownloadAndInstallUpdateCommand}" IsEnabled="{Binding CanInstallAvailableUpdate}" />
         </Grid>
       </Grid>
     </Border>
@@ -4125,7 +4125,7 @@
           <TextBlock Grid.Column="1" Text="{Binding UpdateProgressPercent, StringFormat={}{0:0}%}" FontSize="12" FontWeight="SemiBold" Foreground="#8CC2FF" />
         </Grid>
         <Border Background="#132335" CornerRadius="8" Padding="12">
-          <TextBlock Text="Ne fermez pas le processus manuellement. Après la vérification SHA-256, CyEngineHub arrêtera ses tâches et le lanceur externe ouvrira l’installateur." FontSize="10" Foreground="#BCD0E6" TextWrapping="Wrap" />
+          <TextBlock Text="CyInstaller vérifie la release et demande une fermeture normale uniquement si vous acceptez la mise à jour." FontSize="10" Foreground="#BCD0E6" TextWrapping="Wrap" />
         </Border>
       </StackPanel>
     </Border>

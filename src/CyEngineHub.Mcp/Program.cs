@@ -62,7 +62,9 @@ try
             await to.FlushAsync(stop.Token);
         }
     }
-    var input = ForwardAsync(Console.In, writer, HubMcpSession.MaximumMessageCharacters);
+    // Console.In can complete ReadAsync synchronously and block on the next
+    // character. Start it separately so replies are forwarded before stdin EOF.
+    var input = Task.Run(() => ForwardAsync(Console.In, writer, HubMcpSession.MaximumMessageCharacters));
     var output = ForwardAsync(reader, Console.Out, int.MaxValue);
     var finished = await Task.WhenAny(input, output);
     await finished;

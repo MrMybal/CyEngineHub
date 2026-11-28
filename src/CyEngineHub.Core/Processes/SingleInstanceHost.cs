@@ -17,8 +17,13 @@ public sealed class SingleInstanceHost : IDisposable
     private bool _disposed;
     public bool IsPrimary { get; }
 
-    public SingleInstanceHost(string applicationId = "CyEngineHub.Desktop")
+    public SingleInstanceHost(string applicationId = "CyEngineHub.Desktop", string? portableDirectory = null)
     {
+        if (portableDirectory is not null)
+        {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(portableDirectory));
+            applicationId += ":portable:" + (OperatingSystem.IsWindows() ? root.ToUpperInvariant() : root);
+        }
         var identity = applicationId + ":" + Environment.UserDomainName + "\\" + Environment.UserName;
         var suffix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..32];
         _pipeName = "CyEngineHub.Activate." + suffix;

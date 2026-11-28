@@ -73,6 +73,17 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "gallery-fit");
         Check(ImGuiDiagnostics.Elements(window).Contains("gallery-zoom/100"), "Fit resets zoom and pan");
         var fitPan = ImGuiDiagnostics.Elements(window).Single(key => key.StartsWith("gallery-pan/", StringComparison.Ordinal));
+        var panBounds = ImGuiDiagnostics.ElementBounds(window, "gallery-canvas");
+        var runtime = typeof(ImGuiDiagnostics).Assembly.GetType("CyEngineHub.Desktop.ImGui.CyUiNative", throwOnError: true)!;
+        var padding = (float)runtime.GetMethod("Dp", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, [24f])!;
+        var fittedScale = Math.Min((panBounds.Z - panBounds.X - padding) / selected.PreviewImage!.PixelSize.Width,
+            (panBounds.W - panBounds.Y - padding) / selected.PreviewImage.PixelSize.Height);
+        await ImGuiDiagnostics.PointerGestureAsync(window, "gallery-canvas", drag: new(0, 30));
+        var draggedPan = ImGuiDiagnostics.Elements(window).Single(key => key.StartsWith("gallery-pan/", StringComparison.Ordinal));
+        float PanY(string value) => float.Parse(value.Split('/')[2], System.Globalization.CultureInfo.InvariantCulture);
+        Check(Math.Abs((PanY(fitPan) - PanY(draggedPan)) * fittedScale - 30) < 2,
+            "CyUI 1.3 left-drag moves the image by the pointer distance without doubling the host delta");
+        await ImGuiDiagnostics.ClickAsync(window, "gallery-fit");
         window.Width = 1024; await ImGuiDiagnostics.FramesAsync(window, 5);
         Check(ImGuiDiagnostics.Elements(window).Contains("gallery-zoom/100") &&
             ImGuiDiagnostics.Elements(window).Single(key => key.StartsWith("gallery-pan/", StringComparison.Ordinal)) != fitPan,

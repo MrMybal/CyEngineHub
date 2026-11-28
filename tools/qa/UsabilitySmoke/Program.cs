@@ -801,13 +801,15 @@ static partial class Program
     static async Task TestActivityLog(Window window, MainWindowViewModel vm)
     {
         await ImGuiDiagnostics.ClickAsync(window, "nav/Journal");
-        var task = new HubTaskSnapshot(Guid.NewGuid(), "QA", "QA journal-test/lifecycle", HubTaskStatus.Queued, null, null, DateTimeOffset.UtcNow, null, null, null);
-        void Send(HubTaskSnapshot snapshot) => Call(vm, "OnTaskChanged", vm, new HubTaskChangedEventArgs(snapshot));
-        Send(task);
-        task = task with { Status = HubTaskStatus.Running };
-        Send(task);
-        for (var i = 0; i < 100; i++) Send(task with { Progress = i / 100d, Message = "QA journal-test/chunk " + i });
-        Send(task with { Status = HubTaskStatus.Completed, Progress = 1, Message = "QA terminé" });
+        // The UI refresh resolves changed task IDs through the scheduler: use its real lifecycle.
+        var scheduler = (HubTaskScheduler)typeof(MainWindowViewModel).GetField("_taskScheduler", Private)!.GetValue(vm)!;
+        var task = scheduler.Enqueue(new HubTaskDefinition("QA", "QA journal-test/lifecycle", (context, _) =>
+        {
+            for (var i = 0; i < 100; i++) context.Report(i / 100d, "QA journal-test/chunk " + i);
+            context.Report(1, "QA terminé");
+            return Task.CompletedTask;
+        }));
+        await task.Completion.WaitAsync(TimeSpan.FromSeconds(10));
         Call(vm, "AppendRawLog", "WARN", "QA", "QA journal-test/avertissement");
         Call(vm, "AppendRawLog", "ERROR", "QA", "QA journal-test/erreur\n   at QA.Technical.Stack()");
         vm.RawLogSearchQuery = "QA journal-test/";
@@ -816,7 +818,7 @@ static partial class Program
         Check(vm.FilteredRawLogEntries.All(entry => !entry.DisplayText.Contains("Stack()")), "Default journal summarizes multiline errors");
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-journal-important.png"));
         await ImGuiDiagnostics.ClickAsync(window, "check/ShowFullRawLog");
-        Check(vm.ShowFullRawLog && vm.FilteredRawLogEntries.Count == 105, "Complete journal reveals every technical progress entry");
+        Check(vm.ShowFullRawLog && vm.FilteredRawLogEntries.Count == 106, "Complete journal reveals every technical progress entry");
         Check(vm.FilteredRawLogEntries.Any(entry => entry.DisplayText.Contains("Stack()")), "Complete journal retains multiline diagnostics");
         vm.RawLogSearchQuery = "QA journal-test/chunk 99";
         Check(vm.FilteredRawLogEntries.Count == 1, "Technical log search finds an individual chunk");

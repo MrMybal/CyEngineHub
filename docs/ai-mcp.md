@@ -1,12 +1,24 @@
 # Assistant CyEngineHub et MCP
 
-CyEngineHub utilise **CyMCPSDK 0.7.1** à la révision `34d4bcae126bc83d1a2925b5047dac36e3d09d92`. Le script privilégie un dépôt `CyMCPSDK` voisin de CyEngineHub et en prend un instantané Git. Pour une autre copie locale contenant cette révision, renseignez `CYHUB_CYMCP_SOURCE` ou `-CyMcpSource`. En l’absence de copie locale, le script récupère la révision épinglée depuis le dépôt public.
+CyEngineHub utilise **CyMCPSDK 0.7.5** à la révision `35d2d4fd85982d3d0ba278594e85fa37f325b4f2`. Le script privilégie un dépôt `CyMCPSDK` voisin de CyEngineHub et en prend un instantané Git. Pour une autre copie locale contenant cette révision, renseignez `CYHUB_CYMCP_SOURCE` ou `-CyMcpSource`. En l’absence de copie locale, le script récupère la révision épinglée depuis le dépôt public.
 
 ```powershell
 pwsh -NoProfile -File tools/ui/build-cyui-native.ps1 -CyMcpSource '../CyMCPSDK'
 ```
 
+Le transport HTTP utilise libcurl. Sous Windows, le script compile libcurl 8.23.0 avec le même runtime MSVC statique que le pont : archive locale du SDK en priorité, sinon téléchargement depuis curl.se, avec contrôle SHA-256 épinglé. Pour une installation compatible déjà préparée, utilisez `-CurlRoot` ou `CURL_ROOT`. Sur les autres systèmes, CMake cherche `CURL::libcurl`. Les notices libcurl sont incluses dans le paquet.
+
 Le pont `cimgui` relie statiquement Core, Platform, HTTP, MCP, AI et ChatUI. Le panneau partage le contexte ImGui du hub. Le pont exporte la révision compilée avec `cyhub_mcp_runtime`. Le paquet contient le même binaire et livre les notices et la révision sous `LICENCES/CyMCPSDK`.
+
+## Découverte locale MCP
+
+Lorsque MCP est actif, le même serveur HTTP publie `GET http://127.0.0.1:47842/.well-known/cymcp` (ou le port enregistré). L’annonce est accessible sans jeton dans les quatre profils et contient uniquement `protocol: "mcp"`, `name: "cyenginehub"`, la version du serveur MCP (`0.7.5`), `path: "/mcp"` et `requiresToken`. Ce dernier vaut `false` en Free et Local contrôlé, `true` en Jeton seul et Protégé. Aucun jeton, chemin personnel ou catalogue d’outils n’y figure. La réponse utilise `Cache-Control: no-store` et disparaît avec le serveur à la désactivation de MCP.
+
+Le SDK fournit `probe_local_mcp` : Free et Local contrôlé sont identifiés comme actifs ; les profils avec jeton sont identifiés comme nécessitant une authentification grâce à l’annonce publique. Le scan des ports appartient à CyMCPHub. Le handler MCP séparé accepte uniquement JSON-RPC sur `/mcp`, tout en conservant le traitement et les droits existants de `/v1`. Dans cette intégration, ces deux routes utilisent le profil actif ; il n’existe pas d’authentification SDK distincte à contourner.
+
+Le défaut Free s’applique aux nouveaux profils et aux préférences sans choix de profil. Les profils explicitement enregistrés, les limites et les permissions des profils contrôlés sont conservés.
+
+Validation locale après construction : `ctest --test-dir artifacts/cyui-native -C Release --output-on-failure` vérifie l’annonce, `probe_local_mcp`, les droits HTTP et les callbacks du pont dans les quatre profils. Le scénario `dotnet run --project tools/qa/UsabilitySmoke -c Release -p:SkipBuildCyUiNative=true -- --assistant-only` exerce le chat, les commandes CLI/stdio/HTTP et les opérations métier réelles dans un profil de test isolé. Ajoutez `--assistant-hub-cli <chemin-vers-CyMCPHubMcp.exe>` pour vérifier aussi la découverte par scan des ports, sans configuration du connecteur.
 
 ## Assistant intégré
 

@@ -5,7 +5,10 @@ description: Connect Epic/Fab, choose the correct variant and check asset update
 section: Assets and libraries
 parent: library
 order: 9
-revision: 2
+revision: 3
+kind: guide
+previous: library
+next: downloads
 ---
 # Epic / Fab account and owned assets {#epic-fab-account-and-owned-assets}
 

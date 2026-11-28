@@ -3,6 +3,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
+  <ItemGroup><Compile Remove="GitHubReleaseUpdateServiceTests.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/CyEngineHub.Updates/CyEngineHub.Updates.csproj" />
   </ItemGroup>

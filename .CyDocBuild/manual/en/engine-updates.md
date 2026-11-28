@@ -5,7 +5,10 @@ description: Apply an official Unreal patch and understand its disk requirements
 section: Engines and projects
 parent: engines
 order: 3
-revision: 2
+revision: 3
+kind: guide
+previous: engines
+next: engines
 ---
 # Updating an official Unreal engine {#updating-an-official-unreal-engine}
 
@@ -19,7 +22,7 @@ Engine patches are separate from [CyEngineHub application updates](doc:app-updat
 4. After success, refresh discovery and check Build.version/the engine version. Reopen the editor only after the task finishes.
 
 ```diagram
-{"type":"flow","title":"Workflow steps","nodes":[{"id":"step-0","label":"Read target manifest and hash installed files","x":20,"y":20,"width":648},{"id":"step-1","label":"Reuse verified local chunks; download missing chunks through a bounded cache","x":20,"y":130,"width":648},{"id":"step-2","label":"Prepare changed byte ranges plus original bytes for undo","x":20,"y":240,"width":648},{"id":"step-3","label":"Verify target hashes, lock originals and publish the recovery journal","x":20,"y":350,"width":648},{"id":"step-4","label":"Apply ranges; commit Build.version last","x":20,"y":460,"width":648},{"id":"step-5","label":"Success: clean temporary data / Failure: restore journaled bytes","x":20,"y":570,"width":648}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"},{"from":"step-4","to":"step-5"}]}
+{"type":"flow","title":"Official engine patch and recovery","nodes":[{"id":"step-0","label":"Read target manifest and hash installed files","x":20,"y":20,"width":648},{"id":"step-1","label":"Reuse verified local chunks; download missing chunks through a bounded cache","x":20,"y":130,"width":648},{"id":"step-2","label":"Prepare changed byte ranges plus original bytes for undo","x":20,"y":240,"width":648},{"id":"step-3","label":"Verify target hashes, lock originals and publish the recovery journal","x":20,"y":350,"width":648},{"id":"step-4","label":"Apply ranges; commit Build.version last","x":20,"y":460,"width":648},{"id":"step-5","label":"Success: clean temporary data / Failure: restore journaled bytes","x":20,"y":570,"width":648}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"},{"from":"step-4","to":"step-5"}],"description":"The patch prepares verified changes and recovery data before modifying the installed engine. Keep the journal until success or supported recovery."}
 ```
 
 ## Understanding disk estimates {#understanding-disk-estimates}

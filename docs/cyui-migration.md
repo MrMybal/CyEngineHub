@@ -2,12 +2,27 @@
 
 ## Scope and dependency lock
 
-The desktop interface uses CyUI 1.2.0 at revision
-`ff023e646c6a3038b3dfbfd53f6d2b4a2f5955e3`, not a floating branch.
+The desktop interface uses CyUI **1.3.0** at the exact revision
+`1e9ed1f5fb6981fb54644184766c44a3cb93691e`.
+Before this update, both the dependency lock and the actual CMake source directory
+used **1.2.0**, revision `6ef01cfcdb197f3a89d64618ce5ef8818c704728`.
+The earlier `ff023e6` revision recorded in this document was stale.
 `native/CyEngineHub.CyUI/dependencies.lock.json` pins CyUI, cimgui, the ImGui
 submodule and the managed binding together. No upstream sources are modified.
-There was no previous CyUI integration: the old frontend used ImGui.NET 1.91.6.1
-and application-owned renderers.
+CyUI is a native Git source dependency prepared by `tools/ui/build-cyui-native.ps1`
+and linked through CMake `add_subdirectory`, not a Python package, vendored copy,
+FetchContent download or CyUI submodule. A clean matching neighboring checkout
+may be reused. Otherwise a revision-addressed snapshot is prepared, cloning the
+neighbor's committed Git objects when available and falling back to the official
+repository. Uncommitted changes in the neighboring `CyImgui_Interface` checkout are never copied,
+reset or checked out. The three existing modified upstream files were preserved.
+The integration predates this upgrade; the older frontend originally used
+ImGui.NET 1.91.6.1 and application-owned renderers.
+
+The exact [1.3.0 release notes](https://github.com/MrMybal/CyUI/blob/1e9ed1f5fb6981fb54644184766c44a3cb93691e/VERSION.fr.md)
+and integration/localization guides were reviewed for Core, DocumentViews,
+Diagnostics, Inspector, Images and the SDK's ChatUI. Module choices and the
+ImGui/cimgui/binding pins remain unchanged.
 
 | Feature | Selected target | Migration |
 | --- | --- | --- |
@@ -48,19 +63,25 @@ theme/font state. Theme preferences propagate to secondary browser chrome.
 The application bridge requires ABI 2, including measured natural-flow
 DocumentViews. An older native runtime is rejected at startup. The bilingual
 manual has since moved to the offline CyDoc reader; product descriptions still
-use CyUI DocumentViews. Upstream CyUI/cimgui revisions remain pinned and unchanged.
+use CyUI DocumentViews. CyUI is upgraded independently of the unchanged
+ImGui/cimgui binding ABI. Compile-time assertions require `CYUI_VERSION` to equal
+`"1.3.0"` and `CYUI_VERSION_NUM` to equal `10300`. The bridge exports these header
+values and the verified source Git revision; managed startup and integration
+contracts verify the loaded DLL, rejecting stale runtimes before drawing.
 
-Requirements: .NET SDK compatible with `global.json`, Git, CMake 3.21+, and a
-C++17 compiler. Windows uses Visual Studio 2022 C++ tools/Windows SDK; the script
+Requirements: .NET SDK compatible with `global.json`, Git, CMake 3.24+, and a
+C++20-capable compiler (required by the existing CyMCPSDK integration). Windows uses Visual Studio 2022 C++ tools/Windows SDK; the script
 finds its CMake installation when it is not on PATH. No machine-specific source
 directory is encoded in the project. The first build requires access to the pinned
 Git repositories; subsequent builds reuse the verified local dependency cache.
 
 ```powershell
 ./tools/ui/build-cyui-native.ps1
-dotnet build ./CyEngineHub.sln -c Release
-dotnet test ./CyEngineHub.sln -c Release
-dotnet run --project ./tools/qa/UsabilitySmoke/UsabilitySmoke.csproj -c Release -- --cyui-only
+dotnet build ./tools/qa/UsabilitySmoke/UsabilitySmoke.csproj -c Release -p:SkipBuildCyUiNative=true --no-restore
+./tools/qa/UsabilitySmoke/bin/Release/net8.0/UsabilitySmoke.exe --cyui-only
+./tools/qa/UsabilitySmoke/bin/Release/net8.0/UsabilitySmoke.exe --fab-text-only
+./tools/qa/UsabilitySmoke/bin/Release/net8.0/UsabilitySmoke.exe --fab-gallery-only
+./tools/qa/UsabilitySmoke/bin/Release/net8.0/UsabilitySmoke.exe --assistant-only
 ```
 
 Ordinary Windows desktop builds call the native preparation automatically. It
@@ -104,8 +125,11 @@ repository reference. Do not include dependency `.git` directories or build cach
   formatting/long single link labels are limited by that shared subset. A host
   context menu retains copying document link addresses; CyUI currently returns
   clicked URLs but has no per-link context-menu callback.
-- CyUI Images uses middle/Space pan; the adapter additionally retains Hub's
-  left-drag gesture. Thumbnails/inline previews remain host catalogue presentation.
+- CyUI 1.3 Images now enables left-drag pan in inspect mode. The redundant host
+  delta has been removed to avoid doubling the movement; the existing gesture,
+  middle/Space pan, fit, zoom and gallery navigation are retained. A GPU regression
+  checks that a 30-pixel drag moves the image by 30 pixels. Thumbnails/inline
+  previews remain host catalogue presentation.
 - The component locale setting controls CyUI's English/French built-in strings,
   not a newly claimed complete translation of Hub's French business UI. Stable
   host/property IDs do not use translated captions. User names, paths, content
@@ -128,9 +152,60 @@ keyboard commit and text Undo/Redo, appearance persistence, real description lin
 clicks, gallery fit/wheel/pan/arrows/Escape and 1024/1440 layout checks. Hardware
 monitor DPI switching is not claimed: the scale matrix is a native contract test.
 
-The full solution suite contains 870 tests. Existing targeted UI fixtures also
-exercise local package reuse, parallel imports, explicit forced installation,
-project creation/build navigation, settings, engine aliases and editor bridge
-requests. Fixtures use isolated fake catalogues/projects: no real engine, original
-pack or credential is modified. Screenshots and disposable outputs stay in
-`artifacts/usability-qa-*` and are not checked into source.
+Only CyEngineHub and its relevant local integration/test projects are built for
+this migration. Fixtures use isolated fake catalogues/projects: no real engine,
+original pack or credential is modified. Screenshots and disposable outputs stay
+in `artifacts/usability-qa-*` and are not checked into source. No CI is triggered,
+and no commit, push, installer rebuild or publication is performed.
+
+### 1.3.0 migration results (2026-11-27)
+
+- Release build of Desktop and its UI fixture: zero warnings and errors.
+- Both native integration contracts pass, including the compiled header version
+  (`1.3.0` / `10300`), source revision, ImGui ABI, locale and theme/DPI matrix.
+- 66 focused Core UI/presentation unit tests and 12 description conversion tests pass.
+- GPU scenarios pass: CyUI 25 checks, descriptions 16, gallery 28, assistant 53.
+  These cover theme/density, Inspector drafts/Undo/Redo/commit, locale persistence,
+  logs, safe document links, image fit/zoom/left-drag/keyboard navigation and SDK
+  chat, providers, MCP, SDK/CLI and active access profiles. Gallery's 30-pixel
+  gesture regression confirms the image no longer receives a doubled delta.
+- The initial log fixture used an unregistered synthetic task ID. It now runs a
+  real scheduler task; its lifecycle/progress/filter/reload checks all pass.
+- D: filled during the first gallery run. Gallery and assistant completed with
+  temporary data on C:. Final successful logs are retained under
+  `artifacts/cyui-130-smoke-*.log`; source/runtime hashes and output locations are
+  recorded in `artifacts/cyui-130-validation.json`.
+- The three modified files in the shared CyUI checkout retain their original
+  SHA-256 hashes. The built snapshot is clean at the requested commit. The
+  native build, Desktop output and UI fixture load byte-identical `cimgui.dll`.
+
+Validation remains Windows x64 with isolated local providers/catalogues. Physical
+monitor DPI transitions, Linux/macOS, external provider accounts and a new
+CyMCPHub run are not covered. Existing installers are not regenerated by this
+UI dependency migration.
+
+## Files changed for 1.3.0
+
+- `native/CyEngineHub.CyUI/dependencies.lock.json`
+- `native/CyEngineHub.CyUI/CMakeLists.txt`
+- `tools/ui/build-cyui-native.ps1`
+- `native/CyEngineHub.CyUI/CyUiBridge.cpp`
+- `src/CyEngineHub.Desktop/ImGui/CyUiNative.cs`
+- `native/CyEngineHub.CyUI/CyUiBridgeTests.cpp`
+- `tools/qa/UsabilitySmoke/CyUiSmoke.cs`
+- `tools/qa/UsabilitySmoke/FabGallerySmoke.cs`
+- `tools/qa/UsabilitySmoke/Program.cs`
+- `THIRD_PARTY_NOTICES.md`
+- `LICENCES/CyUI/THIRD_PARTY_NOTICES.md`
+- `LICENCES/CyUI/JetBrains-Mono-OFL.txt`
+- `LICENCES/CyUI/MD4C-LICENSE.md`
+- `docs/cyui-migration.md`
+
+## Possible follow-up work
+
+CyUI 1.3 adds `taskRow`/`taskPanel` (Diagnostics), which could replace parts of the
+host task/progress presentation, and `imageViewToolbar`/`imageCompare` (Images),
+which could replace host zoom buttons or support comparison views. These APIs
+are not adopted here; their UX and business integration need a separate decision.
+Inspector's expanded collection types and the optional DataView/Hierarchy widgets
+could also be evaluated separately. No optional module is enabled by this upgrade.

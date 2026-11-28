@@ -1,0 +1,743 @@
+{
+  "description": "Public addresses before the CyDoc 0.2.0 migration; additions are allowed, removals require compatibility aliases.",
+  "aliases": {
+    "overview": "welcome",
+    "quickstart": "welcome",
+    "installation": "install",
+    "engine-update": "engine-updates",
+    "translation-report": "welcome",
+    "example-examples-extensions-studio-example-asset-guide-extension-json": "extensions-sdk",
+    "example-extensions-builtin-cyenginehub-unreal-version-bridge-native-source-cyhubnativebridge-license": "conversion",
+    "example-extensions-extension-schema-json": "extensions-sdk",
+    "example-extensions-unreal-cyenginehub-license": "engines",
+    "example-license": "glossary",
+    "reference-docs-ai-mcp": "ai-mcp",
+    "reference-docs-application-updates": "app-updates",
+    "reference-docs-architecture": "welcome",
+    "reference-docs-complex-downgrade-validation-2026-09-11": "conversion",
+    "reference-docs-cydoc-integration": "welcome",
+    "reference-docs-cyui-migration": "welcome",
+    "reference-docs-derived-packages": "derivatives",
+    "reference-docs-epic-fab-feasibility": "fab",
+    "reference-docs-epic-fab-safety": "fab",
+    "reference-docs-extensions": "extensions-sdk",
+    "reference-docs-fab-login": "fab",
+    "reference-docs-git-safety": "git",
+    "reference-docs-inter-engine-validation-2026-09-11": "engines",
+    "reference-docs-interface-audit-2026-09-08": "welcome",
+    "reference-docs-manual-readme": "welcome",
+    "reference-docs-marketplace-connectors": "connectors",
+    "reference-docs-mcp-options": "ai-mcp",
+    "reference-docs-megascan-collections": "fab",
+    "reference-docs-megascans-fab-native-library": "fab",
+    "reference-docs-megascans-via-fab": "fab",
+    "reference-docs-multi-engine-providers": "engines",
+    "reference-docs-native-57-bridge-validation": "conversion",
+    "reference-docs-native-texture-bridge": "conversion",
+    "reference-docs-package-install-safety": "install",
+    "reference-docs-persistent-downloads": "downloads",
+    "reference-docs-plugin-safety": "plugins",
+    "reference-docs-project-creation-profiles": "profiles",
+    "reference-docs-quixel-local-configuration": "fab",
+    "reference-docs-releases-v0-1-0-alpha-1": "welcome",
+    "reference-docs-releases-v0-1-0-alpha-2": "welcome",
+    "reference-docs-releases-v0-1-0-alpha-3": "welcome",
+    "reference-docs-releases-v0-1-0-alpha-4": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-15": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-16": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-17": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-18": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-19": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-20": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-21": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-22": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-23": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-24": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-25": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-26": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-27": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-30": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-31": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-32": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-33": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-34": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-35": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-36": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-37": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-38": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-39": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-40": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-41": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-42": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-43": "welcome",
+    "reference-docs-releases-v2-0-0-alpha-44": "welcome",
+    "reference-docs-repository-privacy": "welcome",
+    "reference-docs-roadmap": "welcome",
+    "reference-docs-screenshots-readme": "welcome",
+    "reference-docs-single-instance": "welcome",
+    "reference-docs-source-converters": "conversion",
+    "reference-docs-storage-safety": "storage",
+    "reference-docs-toolchain-safety": "builds",
+    "reference-docs-unreal-asset-conversion-profiles": "conversion",
+    "reference-docs-unreal-editor-plugin-validation": "plugins",
+    "reference-docs-unreal-editor-plugin": "plugins",
+    "reference-docs-unreal-validation-2026-09-10": "engines",
+    "reference-examples-extensions-studio-example-asset-guide-readme": "extensions-sdk",
+    "reference-extensions-builtin-cyenginehub-unreal-version-bridge-mcp-readme": "ai-mcp",
+    "reference-extensions-builtin-cyenginehub-unreal-version-bridge-native-source-cyhubnativebridge-notice": "conversion",
+    "reference-extensions-unreal-cyenginehub-notice": "engines",
+    "reference-licensing": "glossary",
+    "reference-readme": "welcome",
+    "reference-third-party-notices": "glossary",
+    "source-source-sdk-src-cyenginehub-fab-conversion-assetsourceconverters-cs": "engines",
+    "source-source-sdk-src-cyenginehub-fab-installation-fabinstallationscriptmodels-cs": "engines"
+  },
+  "pages": [
+    {
+      "id": "ai-mcp",
+      "locale": "en",
+      "anchors": [
+        "ai-mcp-and-assisted-conversion",
+        "catalog-tools-and-batches",
+        "permissions-and-agent-repair"
+      ],
+      "media": []
+    },
+    {
+      "id": "app-updates",
+      "locale": "en",
+      "anchors": [
+        "update-cyenginehub-itself",
+        "check-and-decide",
+        "missing-proposal-or-unavailable-installation"
+      ],
+      "media": []
+    },
+    {
+      "id": "builds",
+      "locale": "en",
+      "anchors": [
+        "builds-packaging-and-toolchains",
+        "build-a-project",
+        "tools-and-prerequisites",
+        "missing-solution-or-initial-build"
+      ],
+      "media": []
+    },
+    {
+      "id": "connectors",
+      "locale": "en",
+      "anchors": [
+        "marketplace-plugins-and-local-imports",
+        "common-workflow",
+        "service-specific-limits"
+      ],
+      "media": []
+    },
+    {
+      "id": "conversion",
+      "locale": "en",
+      "anchors": [
+        "source-conversion-and-unreal-version-bridges",
+        "convert-sources-into-a-local-derivative",
+        "native-unreal-version-conversion"
+      ],
+      "media": [
+        "source-conversion"
+      ]
+    },
+    {
+      "id": "derivatives",
+      "locale": "en",
+      "anchors": [
+        "derived-packages-and-conversion-workspaces",
+        "two-creation-routes",
+        "identity-and-cleanup"
+      ],
+      "media": []
+    },
+    {
+      "id": "downloads",
+      "locale": "en",
+      "anchors": [
+        "downloads-resume-and-concurrency",
+        "configure-transfers",
+        "why-a-task-may-wait",
+        "local-reuse-and-restart-boundaries"
+      ],
+      "media": []
+    },
+    {
+      "id": "editor-plugin",
+      "locale": "en",
+      "anchors": [
+        "use-cyenginehub-inside-unreal-editor",
+        "install-and-connect",
+        "install-from-the-editor"
+      ],
+      "media": []
+    },
+    {
+      "id": "engine-updates",
+      "locale": "en",
+      "anchors": [
+        "updating-an-official-unreal-engine",
+        "apply-a-patch",
+        "understanding-disk-estimates",
+        "interruption-and-restrictions"
+      ],
+      "media": []
+    },
+    {
+      "id": "engines",
+      "locale": "en",
+      "anchors": [
+        "engines-and-associations",
+        "managing-an-unreal-installation",
+        "source-and-alternate-providers"
+      ],
+      "media": [
+        "engines"
+      ]
+    },
+    {
+      "id": "extensions-sdk",
+      "locale": "en",
+      "anchors": [
+        "hub-extensions-scripts-and-conversion-sdk",
+        "declarative-hub-packages",
+        "preparation-installation-scripts",
+        "source-converter-sdk"
+      ],
+      "media": []
+    },
+    {
+      "id": "fab",
+      "locale": "en",
+      "anchors": [
+        "epic-fab-account-and-owned-assets",
+        "sign-in",
+        "download-the-intended-variant",
+        "check-asset-updates"
+      ],
+      "media": []
+    },
+    {
+      "id": "git",
+      "locale": "en",
+      "anchors": [
+        "git-branches-and-source-engines",
+        "inspect-and-check-updates",
+        "large-repositories-and-privacy"
+      ],
+      "media": []
+    },
+    {
+      "id": "glossary",
+      "locale": "en",
+      "anchors": [
+        "glossary-privacy-and-licenses",
+        "terms-used-throughout-the-hub",
+        "local-data-and-privacy",
+        "project-licensing"
+      ],
+      "media": []
+    },
+    {
+      "id": "install",
+      "locale": "en",
+      "anchors": [
+        "install-a-pack-into-projects",
+        "review-the-installation-window",
+        "scripts-and-explicit-force",
+        "verify-the-result"
+      ],
+      "media": []
+    },
+    {
+      "id": "library",
+      "locale": "en",
+      "anchors": [
+        "asset-library-and-local-packages",
+        "find-and-inspect-an-asset",
+        "what-a-local-package-contains"
+      ],
+      "media": []
+    },
+    {
+      "id": "megascans",
+      "locale": "en",
+      "anchors": [
+        "megascans-collections-and-fab-web",
+        "historical-library-and-collections",
+        "megascans-via-fab"
+      ],
+      "media": []
+    },
+    {
+      "id": "navigation",
+      "locale": "en",
+      "anchors": [
+        "navigation-and-task-states",
+        "catalogs-and-detail-sheets",
+        "actions-versus-downloads"
+      ],
+      "media": []
+    },
+    {
+      "id": "plugins",
+      "locale": "en",
+      "anchors": [
+        "engine-and-project-plugins",
+        "install-or-build-an-unreal-plugin",
+        "other-providers"
+      ],
+      "media": []
+    },
+    {
+      "id": "profiles",
+      "locale": "en",
+      "anchors": [
+        "project-profiles-features-and-ini",
+        "configuration-precedence",
+        "minimal-and-specialized-profiles"
+      ],
+      "media": []
+    },
+    {
+      "id": "projects",
+      "locale": "en",
+      "anchors": [
+        "create-and-open-projects",
+        "required-choices",
+        "after-creation"
+      ],
+      "media": [
+        "project-creation"
+      ]
+    },
+    {
+      "id": "settings",
+      "locale": "en",
+      "anchors": [
+        "settings-appearance-and-connections",
+        "appearance-and-language",
+        "connections",
+        "marketplace-and-download-settings",
+        "advanced-and-data"
+      ],
+      "media": []
+    },
+    {
+      "id": "storage",
+      "locale": "en",
+      "anchors": [
+        "storage-quotas-and-safe-cleaning",
+        "read-the-figures-correctly",
+        "safe-clean"
+      ],
+      "media": []
+    },
+    {
+      "id": "troubleshooting",
+      "locale": "en",
+      "anchors": [
+        "troubleshooting-and-useful-diagnostics",
+        "common-symptoms",
+        "safe-recovery",
+        "reporting-a-bug"
+      ],
+      "media": []
+    },
+    {
+      "id": "welcome",
+      "locale": "en",
+      "anchors": [
+        "welcome-to-cyenginehub",
+        "first-session",
+        "how-this-manual-works",
+        "before-making-changes"
+      ],
+      "media": [
+        "workspace-gallery"
+      ]
+    },
+    {
+      "id": "ai-mcp",
+      "locale": "fr",
+      "anchors": [
+        "ai-mcp-and-assisted-conversion",
+        "catalog-tools-and-batches",
+        "permissions-and-agent-repair"
+      ],
+      "media": []
+    },
+    {
+      "id": "app-updates",
+      "locale": "fr",
+      "anchors": [
+        "update-cyenginehub-itself",
+        "check-and-decide",
+        "missing-proposal-or-unavailable-installation"
+      ],
+      "media": []
+    },
+    {
+      "id": "builds",
+      "locale": "fr",
+      "anchors": [
+        "builds-packaging-and-toolchains",
+        "build-a-project",
+        "tools-and-prerequisites",
+        "missing-solution-or-initial-build"
+      ],
+      "media": []
+    },
+    {
+      "id": "connectors",
+      "locale": "fr",
+      "anchors": [
+        "marketplace-plugins-and-local-imports",
+        "common-workflow",
+        "service-specific-limits"
+      ],
+      "media": []
+    },
+    {
+      "id": "conversion",
+      "locale": "fr",
+      "anchors": [
+        "source-conversion-and-unreal-version-bridges",
+        "convert-sources-into-a-local-derivative",
+        "native-unreal-version-conversion"
+      ],
+      "media": [
+        "source-conversion"
+      ]
+    },
+    {
+      "id": "derivatives",
+      "locale": "fr",
+      "anchors": [
+        "derived-packages-and-conversion-workspaces",
+        "two-creation-routes",
+        "identity-and-cleanup"
+      ],
+      "media": []
+    },
+    {
+      "id": "downloads",
+      "locale": "fr",
+      "anchors": [
+        "downloads-resume-and-concurrency",
+        "configure-transfers",
+        "why-a-task-may-wait",
+        "local-reuse-and-restart-boundaries"
+      ],
+      "media": []
+    },
+    {
+      "id": "editor-plugin",
+      "locale": "fr",
+      "anchors": [
+        "use-cyenginehub-inside-unreal-editor",
+        "install-and-connect",
+        "install-from-the-editor"
+      ],
+      "media": []
+    },
+    {
+      "id": "engine-updates",
+      "locale": "fr",
+      "anchors": [
+        "updating-an-official-unreal-engine",
+        "apply-a-patch",
+        "understanding-disk-estimates",
+        "interruption-and-restrictions"
+      ],
+      "media": []
+    },
+    {
+      "id": "engines",
+      "locale": "fr",
+      "anchors": [
+        "engines-and-associations",
+        "managing-an-unreal-installation",
+        "source-and-alternate-providers"
+      ],
+      "media": [
+        "engines"
+      ]
+    },
+    {
+      "id": "extensions-sdk",
+      "locale": "fr",
+      "anchors": [
+        "hub-extensions-scripts-and-conversion-sdk",
+        "declarative-hub-packages",
+        "preparation-installation-scripts",
+        "source-converter-sdk"
+      ],
+      "media": []
+    },
+    {
+      "id": "fab",
+      "locale": "fr",
+      "anchors": [
+        "epic-fab-account-and-owned-assets",
+        "sign-in",
+        "download-the-intended-variant",
+        "check-asset-updates"
+      ],
+      "media": []
+    },
+    {
+      "id": "git",
+      "locale": "fr",
+      "anchors": [
+        "git-branches-and-source-engines",
+        "inspect-and-check-updates",
+        "large-repositories-and-privacy"
+      ],
+      "media": []
+    },
+    {
+      "id": "glossary",
+      "locale": "fr",
+      "anchors": [
+        "glossary-privacy-and-licenses",
+        "terms-used-throughout-the-hub",
+        "local-data-and-privacy",
+        "project-licensing"
+      ],
+      "media": []
+    },
+    {
+      "id": "install",
+      "locale": "fr",
+      "anchors": [
+        "install-a-pack-into-projects",
+        "review-the-installation-window",
+        "scripts-and-explicit-force",
+        "verify-the-result"
+      ],
+      "media": []
+    },
+    {
+      "id": "library",
+      "locale": "fr",
+      "anchors": [
+        "asset-library-and-local-packages",
+        "find-and-inspect-an-asset",
+        "what-a-local-package-contains"
+      ],
+      "media": []
+    },
+    {
+      "id": "megascans",
+      "locale": "fr",
+      "anchors": [
+        "megascans-collections-and-fab-web",
+        "historical-library-and-collections",
+        "megascans-via-fab"
+      ],
+      "media": []
+    },
+    {
+      "id": "navigation",
+      "locale": "fr",
+      "anchors": [
+        "navigation-and-task-states",
+        "catalogs-and-detail-sheets",
+        "actions-versus-downloads"
+      ],
+      "media": []
+    },
+    {
+      "id": "plugins",
+      "locale": "fr",
+      "anchors": [
+        "engine-and-project-plugins",
+        "install-or-build-an-unreal-plugin",
+        "other-providers"
+      ],
+      "media": []
+    },
+    {
+      "id": "profiles",
+      "locale": "fr",
+      "anchors": [
+        "project-profiles-features-and-ini",
+        "configuration-precedence",
+        "minimal-and-specialized-profiles"
+      ],
+      "media": []
+    },
+    {
+      "id": "projects",
+      "locale": "fr",
+      "anchors": [
+        "create-and-open-projects",
+        "required-choices",
+        "after-creation"
+      ],
+      "media": [
+        "project-creation"
+      ]
+    },
+    {
+      "id": "settings",
+      "locale": "fr",
+      "anchors": [
+        "settings-appearance-and-connections",
+        "appearance-and-language",
+        "connections",
+        "marketplace-and-download-settings",
+        "advanced-and-data"
+      ],
+      "media": []
+    },
+    {
+      "id": "storage",
+      "locale": "fr",
+      "anchors": [
+        "storage-quotas-and-safe-cleaning",
+        "read-the-figures-correctly",
+        "safe-clean"
+      ],
+      "media": []
+    },
+    {
+      "id": "troubleshooting",
+      "locale": "fr",
+      "anchors": [
+        "troubleshooting-and-useful-diagnostics",
+        "common-symptoms",
+        "safe-recovery",
+        "reporting-a-bug"
+      ],
+      "media": []
+    },
+    {
+      "id": "welcome",
+      "locale": "fr",
+      "anchors": [
+        "welcome-to-cyenginehub",
+        "first-session",
+        "how-this-manual-works",
+        "before-making-changes"
+      ],
+      "media": [
+        "workspace-gallery"
+      ]
+    },
+    {
+      "id": "api-source-converter",
+      "locale": "en",
+      "anchors": [
+        "signature",
+        "parameters",
+        "example",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "code-2-L1",
+        "code-2-L2",
+        "code-2-L3"
+      ],
+      "media": []
+    },
+    {
+      "id": "api-source-converter",
+      "locale": "fr",
+      "anchors": [
+        "signature",
+        "parameters",
+        "example",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "code-2-L1",
+        "code-2-L2",
+        "code-2-L3"
+      ],
+      "media": []
+    },
+    {
+      "id": "api-installation-script",
+      "locale": "en",
+      "anchors": [
+        "signature",
+        "parameters",
+        "example",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "code-2-L1",
+        "code-2-L2"
+      ],
+      "media": []
+    },
+    {
+      "id": "api-installation-script",
+      "locale": "fr",
+      "anchors": [
+        "signature",
+        "parameters",
+        "example",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "code-2-L1",
+        "code-2-L2"
+      ],
+      "media": []
+    },
+    {
+      "id": "source-cydocbuild-cache-sdk-assetsourceconverters-cs",
+      "locale": "en",
+      "anchors": [
+        "symbols",
+        "dependencies"
+      ],
+      "media": []
+    },
+    {
+      "id": "source-cydocbuild-cache-sdk-assetsourceconverters-cs",
+      "locale": "fr",
+      "anchors": [
+        "symbols",
+        "dependencies"
+      ],
+      "media": []
+    },
+    {
+      "id": "source-cydocbuild-cache-sdk-fabinstallationscriptmodels-cs",
+      "locale": "en",
+      "anchors": [
+        "symbols",
+        "dependencies"
+      ],
+      "media": []
+    },
+    {
+      "id": "source-cydocbuild-cache-sdk-fabinstallationscriptmodels-cs",
+      "locale": "fr",
+      "anchors": [
+        "symbols",
+        "dependencies"
+      ],
+      "media": []
+    }
+  ]
+}

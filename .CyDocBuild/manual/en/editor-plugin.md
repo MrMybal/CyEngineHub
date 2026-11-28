@@ -5,7 +5,10 @@ description: Connect Unreal Editor to the hub and install into its open project.
 section: Plugins and automation
 parent: plugins
 order: 17
-revision: 2
+revision: 3
+kind: guide
+previous: plugins
+next: install
 ---
 # Use CyEngineHub inside Unreal Editor {#use-cyenginehub-inside-unreal-editor}
 

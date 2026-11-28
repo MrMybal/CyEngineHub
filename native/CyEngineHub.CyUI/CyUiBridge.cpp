@@ -1,4 +1,8 @@
-#include <cyui/Core.h>
+#include <cyui/CyUI.h>
+#include <string_view>
+
+static_assert(std::string_view(CYUI_VERSION) == "1.3.0", "Unexpected CyUI headers");
+static_assert(CYUI_VERSION_NUM == 10300, "Unexpected CyUI numeric version");
 #include <cyui/modules/DocumentViews.h>
 #include <cyui/modules/Diagnostics.h>
 #include <cyui/modules/Inspector.h>
@@ -23,7 +27,9 @@ const char* result(const std::string& value) { returned = value; return returned
 }
 HUB_API int cyhub_ui_abi() { return 2; }
 HUB_API const char* cyhub_ui_imgui_version() { return ImGui::GetVersion(); }
-HUB_API const char* cyhub_ui_revision() { return "6ef01cfcdb197f3a89d64618ce5ef8818c704728"; }
+HUB_API const char* cyhub_ui_revision() { return CYHUB_CYUI_REVISION; }
+HUB_API const char* cyhub_ui_version() { return CYUI_VERSION; }
+HUB_API int cyhub_ui_version_num() { return CYUI_VERSION_NUM; }
 HUB_API void cyhub_ui_apply(const char* theme, int comfortable, float scale, const char* locale) {
     cyui::Config config;
     config.themeKey = theme;
@@ -93,7 +99,7 @@ HUB_API const char* cyhub_document_draw(void* pointer, const char* id, float wid
             for (const auto& run : block.inlines)
                 if (run.kind == cyui::DocumentInlineKind::link) {
                     ImGui::PushID(run.target.c_str());
-                    if (ImGui::MenuItem((cyui::tr("Copy link address") + " · " + run.text).c_str()))
+                    if (ImGui::MenuItem((cyui::tr("Copy link address") + " Â· " + run.text).c_str()))
                         ImGui::SetClipboardText(run.target.c_str());
                     ImGui::PopID();
                 }
@@ -128,12 +134,7 @@ HUB_API int cyhub_image_draw(void* pointer, const char* id, unsigned long long t
     image.size = {sizeX, sizeY};
     const auto clicked = cyui::imageViewport(id, image.view, {texture, width, height}, {sizeX, sizeY}).clicked;
     if (fitting || ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) image.fitZoom = image.view.canvas.view.zoom;
-    // Preserve the Hub's existing left-drag gesture in addition to CyUI's middle/space pan.
-    if (ImGui::IsItemHovered() && ImGui::IsMouseDragging(0) && !ImGui::IsKeyDown(ImGuiKey_Space)) {
-        const auto delta = ImGui::GetIO().MouseDelta;
-        image.view.canvas.view.origin.x -= delta.x / image.view.canvas.view.zoom;
-        image.view.canvas.view.origin.y -= delta.y / image.view.canvas.view.zoom;
-    }
+    // CyUI 1.3 handles left-drag panning; applying the host delta again would double its speed.
     return clicked;
 }
 HUB_API void* cyhub_logs_create() { return new Logs; }

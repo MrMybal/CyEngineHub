@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Input;
 using CyEngineHub.Desktop.ImGui;
@@ -9,6 +10,12 @@ static partial class Program
 
     static async Task TestCyUiMigration(Window window, MainWindowViewModel vm)
     {
+        var runtime = typeof(ImGuiDiagnostics).Assembly.GetType("CyEngineHub.Desktop.ImGui.CyUiNative", throwOnError: true)!;
+        object NativeValue(string name) => runtime.GetMethod(name, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, null)!;
+        string NativeString(string name) => Marshal.PtrToStringUTF8((nint)NativeValue(name))!;
+        Check(NativeString("Version") == "1.3.0" && (int)NativeValue("VersionNum") == 10300 &&
+            NativeString("Revision") == "1e9ed1f5fb6981fb54644184766c44a3cb93691e",
+            "The application's loaded CyUI runtime is 1.3.0 (10300), revision 1e9ed1f5fb6981fb54644184766c44a3cb93691e");
         vm.ShowSettingsCommand.Execute(null);
         await ImGuiDiagnostics.FramesAsync(window, 4);
         await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/appearance");

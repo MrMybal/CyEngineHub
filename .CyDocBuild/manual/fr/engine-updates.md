@@ -5,7 +5,10 @@ description: Appliquez un patch Unreal officiel et comprenez ses besoins disque.
 section: Moteurs et projets
 parent: engines
 order: 3
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: engines
+next: engines
 ---
 # Mettre à jour un moteur Unreal officiel {#updating-an-official-unreal-engine}
 
@@ -19,7 +22,7 @@ Les patchs moteur sont distincts des [mises à jour de CyEngineHub](doc:app-upda
 4. Après réussite, actualisez la découverte et vérifiez Build.version/la version du moteur. Rouvrez l’éditeur seulement lorsque la tâche est terminée.
 
 ```diagram
-{"type":"flow","title":"Étapes du processus","nodes":[{"id":"step-0","label":"Lire le manifest cible et vérifier les empreintes des fichiers installés","x":20,"y":20,"width":712},{"id":"step-1","label":"Réutiliser les blocs locaux vérifiés ; télécharger les manquants avec un cache borné","x":20,"y":130,"width":712},{"id":"step-2","label":"Préparer les plages modifiées et leurs octets d’origine pour l’annulation","x":20,"y":240,"width":712},{"id":"step-3","label":"Vérifier les empreintes cibles, verrouiller les originaux et publier le journal","x":20,"y":350,"width":712},{"id":"step-4","label":"Appliquer les plages ; enregistrer Build.version en dernier","x":20,"y":460,"width":712},{"id":"step-5","label":"Succès : nettoyer le temporaire / Échec : restaurer les octets journalisés","x":20,"y":570,"width":712}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"},{"from":"step-4","to":"step-5"}]}
+{"type":"flow","title":"Patch moteur officiel et récupération","nodes":[{"id":"step-0","label":"Lire le manifest cible et vérifier les empreintes des fichiers installés","x":20,"y":20,"width":712},{"id":"step-1","label":"Réutiliser les blocs locaux vérifiés ; télécharger les manquants avec un cache borné","x":20,"y":130,"width":712},{"id":"step-2","label":"Préparer les plages modifiées et leurs octets d’origine pour l’annulation","x":20,"y":240,"width":712},{"id":"step-3","label":"Vérifier les empreintes cibles, verrouiller les originaux et publier le journal","x":20,"y":350,"width":712},{"id":"step-4","label":"Appliquer les plages ; enregistrer Build.version en dernier","x":20,"y":460,"width":712},{"id":"step-5","label":"Succès : nettoyer le temporaire / Échec : restaurer les octets journalisés","x":20,"y":570,"width":712}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"},{"from":"step-4","to":"step-5"}],"description":"Le patch prépare les modifications vérifiées et les données de récupération avant de modifier le moteur installé. Gardez le journal jusqu’à la réussite ou la récupération prise en charge."}
 ```
 
 ## Comprendre l’espace disque {#understanding-disk-estimates}

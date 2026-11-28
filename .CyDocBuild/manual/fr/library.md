@@ -4,7 +4,10 @@ title: Bibliothèque et packages locaux
 description: Parcourez les assets, leurs variantes précises et leurs packages locaux.
 section: Assets et bibliothèques
 order: 8
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: builds
+next: fab#sign-in
 ---
 # Bibliothèque et packages locaux {#asset-library-and-local-packages}
 

@@ -4,7 +4,10 @@ title: Plugins moteur et projet
 description: Inspectez, installez et recompilez les plugins de moteur ou de projet.
 section: Plugins et automatisation
 order: 16
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: projects
+next: editor-plugin
 ---
 # Plugins moteur et projet {#engine-and-project-plugins}
 

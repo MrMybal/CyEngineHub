@@ -5,7 +5,10 @@ description: Réglez les limites de transfert, reprenez les téléchargements et
 section: Assets et bibliothèques
 parent: library
 order: 12
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: fab
+next: install
 ---
 # Téléchargements, reprise et concurrence {#downloads-resume-and-concurrency}
 

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <CyInstallerDevelopmentBuild Condition="'$(CyInstallerDevelopmentBuild)' == '' And '$(RuntimeIdentifier)' == ''">true</CyInstallerDevelopmentBuild>
+    <CyInstallerDevelopmentBuild Condition="'$(CyInstallerDevelopmentBuild)' == ''">false</CyInstallerDevelopmentBuild>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>../../assets/branding/cyenginehub.ico</ApplicationIcon>
@@ -10,6 +12,7 @@
     <CyUiNativeRuntime Condition="'$(CyUiNativeRuntime)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">$(MSBuildThisFileDirectory)../../artifacts/cyui-native/runtime/cimgui.dylib</CyUiNativeRuntime>
     <CyMcpNotices Condition="'$(CyMcpNotices)' == ''">$(MSBuildThisFileDirectory)../../artifacts/cyui-native/cymcp-notices</CyMcpNotices>
   </PropertyGroup>
+  <ItemGroup><Compile Remove="ViewModels/UpdateInstallerReadyEventArgs.cs" /><AssemblyMetadata Include="CyInstallerDevelopmentBuild" Value="$(CyInstallerDevelopmentBuild)" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../CyEngineHub.Core/CyEngineHub.Core.csproj" />
     <ProjectReference Include="../CyEngineHub.Mcp/CyEngineHub.Mcp.csproj" ReferenceOutputAssembly="false" />
@@ -31,7 +34,6 @@
     <ProjectReference Include="../CyEngineHub.Epic/CyEngineHub.Epic.csproj" />
     <ProjectReference Include="../CyEngineHub.Fab/CyEngineHub.Fab.csproj" />
     <ProjectReference Include="../CyEngineHub.Updates/CyEngineHub.Updates.csproj" />
-    <ProjectReference Include="../CyEngineHub.Updater/CyEngineHub.Updater.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- The application's CMake target supplies the only native ImGui runtime. -->
@@ -58,7 +60,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="$(CyUiNativeRuntime)" Link="$([System.IO.Path]::GetFileName('$(CyUiNativeRuntime)'))" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="$(CyMcpNotices)/LICENSE;$(CyMcpNotices)/THIRD_PARTY_NOTICES.md;$(CyMcpNotices)/REVISION.txt;$(CyMcpNotices)/nlohmann-LICENSE.txt;$(CyMcpNotices)/httplib-LICENSE.txt;$(CyMcpNotices)/picosha2-LICENSE.txt"
+    <None Include="$(CyMcpNotices)/LICENSE;$(CyMcpNotices)/THIRD_PARTY_NOTICES.md;$(CyMcpNotices)/REVISION.txt;$(CyMcpNotices)/nlohmann-LICENSE.txt;$(CyMcpNotices)/httplib-LICENSE.txt;$(CyMcpNotices)/picosha2-LICENSE.txt;$(CyMcpNotices)/curl-COPYING.txt"
           Link="LICENCES/CyMCPSDK/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../LICENCES/**/*" Link="LICENCES/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../native/CyEngineHub.CyUI/dependencies.lock.json" Link="CyUI/dependencies.lock.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -74,6 +76,8 @@
     <None Include="../../docs/releases/v2.0.0-alpha.45.en.md" Link="docs/releases/v2.0.0-alpha.45.en.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/releases/v2.0.0-alpha.47.md" Link="docs/releases/v2.0.0-alpha.47.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/releases/v2.0.0-alpha.47.en.md" Link="docs/releases/v2.0.0-alpha.47.en.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../docs/releases/v2.0.0-alpha.48.md" Link="docs/releases/v2.0.0-alpha.48.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../docs/releases/v2.0.0-alpha.48.en.md" Link="docs/releases/v2.0.0-alpha.48.en.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/application-updates.md" Link="docs/application-updates.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/source-converters.md" Link="docs/source-converters.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/marketplace-connectors.md" Link="docs/marketplace-connectors.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -123,7 +127,6 @@
       <MarketplaceConnectorFiles Include="../../extensions/builtin/cyenginehub.marketplace-cosmos/**/*" />
       <KitBashConnectorFiles Include="../../extensions/builtin/cyenginehub.marketplace-kitbash3d/**/*" />
       <MegascansFabConnectorFiles Include="../../extensions/builtin/cyenginehub.marketplace-megascans-fab/**/*" />
-      <UpdaterFiles Include="../CyEngineHub.Updater/bin/$(Configuration)/net8.0/**/*" />
     </ItemGroup>
     <PropertyGroup>
       <VersionBridgeWorkerOutputRoot>../CyEngineHub.VersionBridge.Tool/bin/$(Configuration)/net8.0/</VersionBridgeWorkerOutputRoot>
@@ -152,8 +155,5 @@
         DestinationFiles="@(MarketplaceConnectorFiles->'$(OutDir)Extensions/cyenginehub.marketplace-cosmos/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(MegascansFabConnectorFiles)" DestinationFiles="@(MegascansFabConnectorFiles->'$(OutDir)Extensions/cyenginehub.marketplace-megascans-fab/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(KitBashConnectorFiles)" DestinationFiles="@(KitBashConnectorFiles->'$(OutDir)Extensions/cyenginehub.marketplace-kitbash3d/%(RecursiveDir)%(Filename)%(Extension)')" />
-    <Copy
-        SourceFiles="@(UpdaterFiles)"
-        DestinationFiles="@(UpdaterFiles->'$(OutDir)Updater/%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
 </Project>

@@ -7,6 +7,13 @@ const root=resolve(process.env.CYENGINEHUB_HELP_ROOT||join(repo,'Documentation')
 const read=file=>readFile(join(root,file),'utf8');
 const config=JSON.parse(await readFile(join(work,'cydoc.config.json'),'utf8'));
 const manifest=JSON.parse(await read('DocData/manifest.json')),docs=createDocumentation(manifest);
+const addresses=JSON.parse(await readFile(join(work,'tests/public-addresses.json'),'utf8'));
+for(const old of addresses.pages){
+ const page=docs.resolve(old.id,old.locale)?.page;assert(page,`${old.locale}/${old.id} preserved`);
+ for(const anchor of old.anchors)assert(hasAnchor(page,anchor),`${old.locale}/${old.id}#${anchor} preserved`);
+ for(const media of old.media)assert(page.html.includes(`data-cydoc-id="${media}"`),`${old.id}?media=${media} preserved`);
+}
+for(const [alias,target] of Object.entries(addresses.aliases))assert.equal(manifest.aliases[alias],target,alias+' preserved');
 assert.equal(manifest.defaultLocale,'en');assert.deepEqual(manifest.locales.map(l=>l.code),['en','fr']);
 assert.deepEqual(config.modules,['image','gallery']);
 const dataFiles=await readdir(join(root,'DocData'));
@@ -19,6 +26,7 @@ for(const id of ids){
  assert(en&&!en.fallback&&fr&&!fr.fallback,id+' complete translations');
  assert.deepEqual(en.page.headings.map(h=>h.id),fr.page.headings.map(h=>h.id),id+' shared anchors');
  assert.equal(en.page.parent,fr.page.parent,id+' parent');
+ assert.equal(en.page.previous,fr.page.previous,id+' previous');assert.equal(en.page.next,fr.page.next,id+' next');
  assert.notEqual(en.page.text,fr.page.text,id+' genuinely distinct translation');
 }
 assert(manifest.pages.filter(p=>p.parent).length>=34,'Real parent/child topic navigation');
@@ -38,6 +46,13 @@ assert(!serialized.includes('ReadPackageEngineVersions'),'Unannotated implementa
 assert(!manifest.pages.some(p=>/DocAI|migration-report|internal\//i.test(p.id+' '+p.title)),'AI/work records are not human content');
 assert.equal(manifest.pages.reduce((sum,p)=>sum+[...p.html.matchAll(/<svg role="img"/g)].length,0),18,'Nine static workflows per language');
 assert.equal(manifest.pages.filter(p=>p.html.includes('data-cydoc-module="gallery"')).length,2,'Bilingual workspace gallery');
+assert.equal(manifest.pages.reduce((sum,p)=>sum+[...p.html.matchAll(/class="diagram-description"/g)].length,0),18,'Localized text alternatives for every diagram');
+for(const locale of ['en','fr'])for(const id of ['welcome','projects','install']){
+ const page=docs.resolve(id,locale).page;
+ assert.equal(page.kind,'guide',id+' remains searchable as a guide');
+ assert(page.html.includes('class="step-result"')&&page.html.includes('class="step-troubleshooting"'),id+' expected results and recovery links');
+}
+assert((await read('DocAI.md')).includes('## CyEngineHub documentation workspace'),'Separate application-specific AI sidecar');
 async function walk(path){return(await Promise.all((await readdir(path,{withFileTypes:true})).map(e=>e.isDirectory()?walk(join(path,e.name)):[join(path,e.name)]))).flat();}
 for(const path of await walk(root))assert(!/\.(cs|cpp|py|ps1|ts|tgz)$/i.test(path)&&!path.includes('node_modules')&&!path.includes('.CyDocBuild'),'No toolchain/source tree distributed');
 console.log(`Verified ${manifest.pages.length} pages (${ids.length} complete EN/FR pairs), shared anchors, nested navigation, API-only references, local image/gallery resources and no internal pages.`);

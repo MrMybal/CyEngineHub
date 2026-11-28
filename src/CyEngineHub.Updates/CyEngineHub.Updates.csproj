@@ -1,2 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Historical updater sources are retained for review, excluded from the migrated product. -->
+  <ItemGroup><Compile Remove="GitHubReleaseUpdateService.cs" /></ItemGroup>
 </Project>

@@ -4,7 +4,10 @@ title: Paramètres, apparence et connexions
 description: Configurez l’apparence, les comptes, marketplaces et préférences de l’application.
 section: Réglages et maintenance
 order: 21
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: welcome
+next: storage
 ---
 # Paramètres, apparence et connexions {#settings-appearance-and-connections}
 

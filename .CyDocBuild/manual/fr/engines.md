@@ -4,7 +4,10 @@ title: Moteurs et associations
 description: Identifiez les installations, renommez leurs libellés et gérez les associations.
 section: Moteurs et projets
 order: 2
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: navigation
+next: projects#required-choices
 ---
 # Moteurs et associations {#engines-and-associations}
 

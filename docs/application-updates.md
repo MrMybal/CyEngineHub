@@ -1,75 +1,52 @@
-# Mises à jour de CyEngineHub
+# Installation et mises à jour par CyInstaller
 
-CyEngineHub recherche les releases de `MrMybal/CyEngineHub` par défaut.
-Le dépôt et la vérification au lancement se configurent dans **Paramètres → Avancé → Mises à jour**.
-L'option **Inclure les préversions Alpha / Bêta** est activée par défaut dans une build Alpha,
-et mémorisée séparément. Sans cette option, seules les releases stables sont proposées.
-Les anciennes configurations sans dépôt sont initialisées avec le dépôt officiel.
+CyEngineHub utilise le moteur CyInstaller 0.1.0 publié au commit `410d520`, installé dans `_cyinstall/` à la racine de l’application ou de sa copie portable. Le manifeste conserve `app.id: mrmybal.cyenginehub` et le dépôt public `MrMybal/CyEngineHub`. Il déclare explicitement `"signing": {"mode": "github"}` : HTTPS et SHA-256, sans signature Ed25519, clé privée ni vérificateur externe. Les recherches, la sélection stable/bêta, les téléchargements, le remplacement et le retour arrière sont exclusivement gérés par ce moteur.
 
-La vérification commence dès que les préférences de mise à jour sont chargées,
-sans attendre les catalogues, les connexions aux marketplaces ni la découverte des
-moteurs. Elle s’exécute une seule fois par démarrage, en arrière-plan, avec un délai
-maximum de 30 secondes. L’interface reste utilisable. Hors ligne ou en cas d’erreur
-GitHub, un état « Réessayer la mise à jour » remplace toute affirmation « à jour » ;
-aucune fenêtre d’erreur bloquante n’est ouverte au démarrage.
+Dans **Paramètres → Avancé → Mises à jour**, la source est affichée en lecture seule. Le choix de canal et la recherche au lancement restent configurables. Les anciens réglages correspondants sont transmis une seule fois à `config`, après reconnaissance d’une installation gérée ; les réglages faits ensuite dans CyInstaller sont conservés. L’ancien dépôt personnalisé reste dans la base pour mémoire mais ne remplace pas la source de confiance du manifeste.
 
-La barre latérale indique la recherche, son résultat ou la présence d’une mise à
-jour. Une version plus récente ouvre une proposition avec notes de version,
-**Plus tard**, **Voir la release** et **Télécharger et installer**. **Plus tard**
-(ou Échap) ferme la proposition sans télécharger ; **Mise à jour disponible**
-permet de la rouvrir sans relancer la recherche. Aucun installateur n’est téléchargé
-ou exécuté sans action explicite. L’option désactivant la recherche au lancement
-reste respectée ; la recherche manuelle reste disponible.
+La recherche automatique utilise `check --auto`, en arrière-plan. La demande manuelle utilise `check` sans `--auto`. Un résultat hors ligne ou en cache est signalé comme tel ; une erreur ne signifie jamais « à jour ». Il n’existe aucun repli sur l’ancien updater. Une build de développement est explicitement marquée et ne lance pas de recherche automatique.
 
-## Contrat d’une release installable
+**Ouvrir CyInstaller** lance la fenêtre installée avec `update ui --wait-pid <PID> --relaunch`. **Plus tard** laisse le hub utilisable. Après acceptation, CyInstaller demande sa fermeture normale ; le hub ferme ses services, enregistre les réglages et termine ses tâches avant de quitter. Le moteur attend la fin du processus puis applique et relance avec `--cy-updated-from`.
 
-- tag de version : `vMAJOR.MINOR.PATCH` ou `vMAJOR.MINOR.PATCH-alpha.N` ;
-- release publiée, non brouillon ; les préversions nécessitent le canal Alpha/Bêta ;
-- un asset installateur Windows `.exe` ou `.msi` ;
-- une empreinte SHA-256 fournie par le champ `digest` de l’asset GitHub, ou par l’un des assets :
-  - `<nom-installateur>.sha256` ;
-  - `<nom-installateur>.sha256.txt` ;
-  - `SHA256SUMS`, `SHA256SUMS.txt` ou `checksums.txt`.
+Au démarrage, `startup` précède l’initialisation des données. Un code 103 ouvre le relais de retour arrière puis ferme normalement le hub. `confirm` est appelé seulement après initialisation réussie. Une installation absente ou endommagée propose setup/réparation et conserve l’accès au hub ; elle ne fabrique aucun reçu.
 
-Le fichier de sommes peut contenir la seule empreinte, ou une ligne au format :
+## Première migration depuis Inno ou une copie portable
 
-```text
-<sha256>  CyEngineHub-Setup-x64.exe
+1. Quittez complètement l’ancien hub depuis le tray, ainsi que ses outils. Gardez l’ancien setup et sauvegardez le profil hors des deux dossiers d’installation. Les anciens profils sont dans `%LOCALAPPDATA%/CyEngineHub` ou `%LOCALAPPDATA%/CyUEHub` ; une copie portable utilise son dossier `Data`.
+2. Exécutez le premier setup CyInstaller obtenu par le canal officiel de confiance. La destination personnelle par défaut est `%LOCALAPPDATA%/Programs/CyEngineHub-CyInstaller`, distincte de l’ancien dossier `CyEngineHub`. Une première installation refuse une destination non vide, avant toute action ancienne.
+Le nouveau raccourci **CyEngineHub Desktop** utilise un nom distinct de l’ancien raccourci Inno : la désinstallation de l’ancienne copie ne le supprime pas.
+
+3. Les profils personnels restent à leurs emplacements actuels, sans déplacement par le setup. Les projets, moteurs et bibliothèques restent hors du payload. Pour rester portable, extrayez séparément le nouveau `*-portable.zip` complet puis transférez explicitement l’ancien `Data`, les deux copies fermées et le nouveau profil encore vide ; ne fusionnez pas arbitrairement deux bases SQLite. Une ancienne copie portable ne nécessite pas une installation classique.
+4. Vérifiez les réglages, le chat, les catalogues et les projets dans la nouvelle installation. Si le lancement Windows était activé, réenregistrez-le depuis le nouveau hub afin de remplacer le chemin de l’ancienne copie. Retirez ensuite séparément les seuls fichiers de l’ancien programme avec son désinstalleur. Aucun nettoyage ancien destructif n’est exécuté automatiquement.
+5. Une installation déjà gérée se met à jour avec son moteur si sa politique de confiance est compatible. Si son reçu manque, utilisez `repair --dir` ; cela ne convertit pas une ancienne installation Inno.
+
+Les versions publiques jusqu’à alpha.47 utilisent Inno et n’ont pas adopté de politique CyInstaller. Les anciens builds locaux Ed25519 ou racine refusent une mise à jour ordinaire vers GitHub : obtenez le nouveau setup ou portable par un canal de confiance, choisissez un dossier distinct et conservez l’ancienne copie et ses données jusqu’à validation. Ne modifiez pas les reçus ou la politique installée pour contourner ce refus.
+
+## Copies portables autonomes
+
+Le ZIP `*-portable.zip` destiné à l’utilisateur inclut son moteur, `CyInstallerUpdate.exe`, `_cyinstall/portable.json` et un reçu relatif `install_dir: "."`, créés par CyInstaller. Le hub utilise le dossier local historique `Data`, sans exiger `portable.flag`. Le manifeste préserve `Data` et `portable.flag`, avec cache et journaux dans `Data/Cache` et `Data/Logs`. Les liens/jonctions de données portables sont refusés.
+
+Après déplacement, l’adaptateur résout les métadonnées depuis la racine de l’exécutable et utilise exclusivement son moteur local ; une autre copie ou installation n’est pas sélectionnée. Publiez également `*-portable-payload.zip`, réservé à l’updater. Une copie portable endommagée demande une archive connue, sans fabriquer de reçu ni utiliser la réparation d’une autre installation.
+
+La désinstallation CyInstaller laisse les données externes par défaut. Pour une désinstallation complète avec conservation du profil, utilisez `uninstall --clean --keep config,data`. Conservez les sauvegardes jusqu’à vérification. L’ancien désinstalleur Inno ne doit pas cibler la nouvelle destination.
+
+## Construction et release locale
+
+Le contrat Windows x64 est dans `.cyinstaller/cyinstaller.json`. L’application est autonome .NET, son pont natif utilise un runtime C statique ; WebView2 est un prérequis optionnel pour les connexions intégrées aux marketplaces. Les notices moteur sont sous `LICENCES/CyInstaller`. La révision et les empreintes du moteur local audité sont dans `.cyinstaller/engine.lock.json`.
+
+Le mode GitHub ne génère aucune clé, ne passe jamais `--key` et ne lance aucun workflow de signature. Vérifiez l’archive téléchargée contre son digest GitHub et le fichier SHA256SUMS publié avant extraction/exécution ; les empreintes CLI/UI verrouillées sont contrôlées par le script de paquetage. Aucun jeton GitHub n’est embarqué.
+
+```powershell
+./tools/release/build-windows.ps1 -NativeAdapterRoot <adaptateurs-compilés-et-audités> -OutputRoot <nouveau-dossier-artifacts>
+# Release suivante : ajouter -PreviousUpdateManifest <release-précédente/update.json>
 ```
 
-Sans installateur compatible ou sans SHA-256 valide, la release et ses notes restent visibles mais
-l’installation automatique est bloquée.
+Le script compile le payload complet, contrôle sa confidentialité et confie à `release` la création du ZIP applicatif, du setup hors ligne, du websetup, des archives/payloads portables, du moteur, du manifeste, de `update.json` et des sommes SHA-256. Il n’embarque ni ancien helper ni `_cyinstall` fabriqué à la main. Le script Inno historique est remplacé dans le parcours actif ; ses sources restent disponibles dans Git.
 
-## Déroulement
+Publiez l’ensemble des assets dans une release du dépôt de distribution `MrMybal/CyEngineHub`, lisible sans authentification, avec un tag et une section CHANGELOG correspondant à la version du binaire. Les paquets utilisent GitHub/HTTPS et SHA-256 ; ils n’annoncent aucune signature cryptographique absente. Authenticode est une protection distincte et n’est pas fourni. Le websetup nécessite les assets effectivement publiés.
 
-1. CyEngineHub interroge la dernière release stable (ou les 100 releases les plus récentes
-   si les préversions sont activées) et choisit la version la plus élevée, pas simplement
-   la dernière date. `alpha.10 > alpha.2`, et une stable est supérieure à son Alpha.
-2. L’installateur est téléchargé en flux dans le dossier de données `Updates`.
-3. Le fichier est relu pour calculer son SHA-256 ; une différence supprime le fichier partiel.
-4. Le lanceur `CyEngineHub.Updater` est copié dans un dossier temporaire et reçoit le PID courant.
-5. CyEngineHub demande son arrêt explicite, termine ses tâches et ferme ses services.
-6. Le lanceur attend la disparition effective du PID, puis ouvre l’installateur vérifié.
+La seule cible distribuée de CyEngineHub reste Windows 10/11 x64 : une cible Linux du moteur CyInstaller ne crée pas une édition Linux de l’application. Avant push/tag/publication, examiner les déclencheurs, employer `[skip ci]` et désactiver temporairement les seuls workflows concernés si nécessaire, puis restaurer leur état initial. Tout est compilé et testé localement.
 
-Le lanceur refuse de démarrer l’installateur si CyEngineHub ne s’arrête pas dans les cinq minutes.
-Son dernier échec est écrit dans `%TEMP%\CyEngineHub\Updater\last-error.log`.
+## Validation
 
-## Préparer une publication
-
-1. Mettre à jour `Version`, `AssemblyVersion` et `FileVersion` dans `Directory.Build.props`.
-2. Ajouter les notes sous `docs/releases`. Construire les quatre adaptateurs avec
-   `tools/release/build-native-adapters.ps1` dans un nouveau dossier sous `artifacts`,
-   puis exécuter `tools/release/build-windows.ps1` avec `-NativeAdapterRoot` pointant
-   vers ce dossier et le chemin d'Inno Setup `ISCC.exe`. Le script teste et fabrique les trois assets
-   (installateur, ZIP, SHA256SUMS.txt) dans un nouveau dossier ignoré par Git.
-3. Vérifier l'application empaquetée, committer les sources et créer le tag correspondant.
-4. Créer une release GitHub sur ce tag, joindre les trois assets et publier.
-   Par défaut, cocher **pre-release** pour une Alpha/Bêta. À la demande explicite
-   du responsable, les alpha.32, alpha.33, alpha.34 et alpha.42 sont publiées comme Release courante avec le badge
-   Latest : GitHub n’autorise pas ce badge sur une préversion. Son nom Alpha et
-   ses limites restent visibles ; il ne s’agit pas d’une qualification de stabilité.
-
-Le compilateur d'installateur n'est ni embarqué ni téléchargé automatiquement par le script.
-Les versions autonomes embarquent .NET ; l'updater est lui aussi autonome.
-En mode `portable.flag`, préférer le ZIP pour conserver l'emplacement portable ;
-l'installation automatique ouvre l'installateur Windows classique, sans effacer les données portables.
+`dotnet test tests/CyEngineHub.Updates.Tests -c Release` contrôle le protocole, les erreurs, les chemins installés, le relais 103, la concurrence et la confirmation saine. Le scénario `UsabilitySmoke --app-updates-only` couvre les commandes réelles de l’interface et la conservation des préférences. Les essais d’installation/mise à jour doivent utiliser `CYI_SANDBOX` et une source locale de releases, sans toucher aux installations personnelles. Le passage en production exige la publication effective d’une première release gérée puis d’une suivante, et la validation du canal en ligne.

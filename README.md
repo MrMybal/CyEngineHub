@@ -13,8 +13,8 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Application license</sub><br><a href="LICENSE"><strong>GPL-3.0-only</strong></a></p>
-      <p><sub>Version</sub><br><a href="docs/releases/v2.0.0-alpha.47.en.md"><strong>2.0.0-alpha.47</strong></a><br><strong>ALPHA</strong></p>
-      <p><a href="https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.47/CyEngineHub-2.0.0-alpha.47-Setup-win-x64.exe"><strong>Download</strong></a><br><sub>Windows 10/11 x64</sub></p>
+      <p><sub>Version</sub><br><a href="docs/releases/v2.0.0-alpha.48.en.md"><strong>2.0.0-alpha.48</strong></a><br><strong>ALPHA</strong></p>
+      <p><a href="https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.48/CyEngineHub-2.0.0-alpha.48-win-x64-setup.exe"><strong>Download</strong></a><br><sub>Windows 10/11 x64</sub></p>
     </td>
   </tr>
 </table>
@@ -23,13 +23,13 @@
 
 A local-first development hub for managing game engines, projects and asset libraries on Windows. Unreal Engine has the deepest integration; Unity, Godot and CRYENGINE also have local providers. Organize your installations, prepare projects and install assets you are entitled to use from one application.
 
-> **ALPHA · 2.0.0-alpha.47**
+> **ALPHA · 2.0.0-alpha.48**
 >
-> This experimental release adds four local MCP access profiles with CyMCPSDK 0.7.1. When you enable MCP, Free connects over loopback using the URL alone and executes exposed operations directly. Protected requires a Bearer token and applies the hub’s action permissions. [Release notes and access profiles](docs/releases/v2.0.0-alpha.47.en.md)
+> This Alpha adds CyInstaller installation and autonomous portable updates in explicit GitHub mode (HTTPS and SHA-256, without an Ed25519 signing key), CyUI 1.3.0, CyMCPSDK 0.7.5 and the complete CyDoc 0.2.0 manual. [Release notes and migration](docs/releases/v2.0.0-alpha.48.en.md)
 
 [![CyEngineHub engine catalog with three fictional Unreal installations](docs/screenshots/engines.png)](docs/screenshots/engines.png)
 
-The screenshots are real, unretouched captures of the alpha.41 development build with fictional demo data and no connected accounts. They may differ from alpha.47. Click an image to view it at full size.
+The screenshots are real, unretouched captures of the alpha.41 development build with fictional demo data and no connected accounts. They may differ from alpha.48. Click an image to view it at full size.
 
 <a id="interface-officielle-v2"></a>
 <a id="official-v2-interface"></a>
@@ -58,8 +58,8 @@ Inspect a downloaded variant, select an installation method for each target, or 
 - **Libraries:** search, filters, collections and pack groups; per-marketplace compression, quotas, ordered libraries and separate cache/download locations. Local-version installation can reuse a usable package already on disk.
 - **Conversions:** configurable script chains, local derivatives, source-converter extensions and experimental Unreal version conversion. Optional CyMCPSDK agent repair requires separate consent for code execution.
 - **Assistant and MCP.** In Settings → AI / MCP, use streaming chat, connect a local HTTP client with the URL alone in Free, or script the same operations with the JSON CLI. [Setup, commands, and permissions](docs/ai-mcp.md)
-- **Unreal Editor client:** an optional, separately installed Alpha plugin provides owned-library search, additive installation into the open project and task progress. Precompiled ZIPs are separate [release assets](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.45); exact engine-build compatibility is required.
-- **Integrated documentation:** Help / F1 opens the same [CyDoc HTML reader](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/welcome) as the public site: 25 user chapters in English and French, public SDK references, search, images, a gallery and SVG diagrams.
+- **Unreal Editor client:** an optional, separately installed Alpha plugin provides owned-library search, additive installation into the open project and task progress. Precompiled ZIPs are separate [release assets](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.48); exact engine-build compatibility is required.
+- **Integrated documentation:** Help / F1 opens the [CyDoc 0.2.0 HTML reader](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/welcome): 25 user chapters in English and French, guided reading paths, section search, illustrated tutorials, public SDK references and diagrams that enlarge inside the window.
 
 <a id="limites-importantes"></a>
 <a id="important-limitations"></a>
@@ -79,21 +79,21 @@ Marketplace access requires your account and asset rights; no connector bypasses
 
 Published builds target **Windows 10/11 x64**. They include the .NET runtime; the .NET SDK is only needed to build from source. The Windows embedded browser/help host uses Microsoft's separately installed WebView2 Runtime. The Alpha executables are not Authenticode-signed, so Windows may display a warning.
 
-1. [Download the alpha.47 Windows installer](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.47/CyEngineHub-2.0.0-alpha.47-Setup-win-x64.exe), or choose the [self-contained ZIP](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.47/CyEngineHub-2.0.0-alpha.47-win-x64.zip).
+1. [Download the alpha.48 Windows installer](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.48/CyEngineHub-2.0.0-alpha.48-win-x64-setup.exe), or choose the [complete portable ZIP](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.48/CyEngineHub-2.0.0-alpha.48-win-x64-portable.zip).
 2. Run the per-user installer without administrator rights. For the ZIP, extract **all** files together before running `CyEngineHub.Desktop.exe`.
 3. Open the application, review detected engines/projects and configure the connections and library folders you need. Adding a marketplace account remains optional.
 
-[Release assets and checksums](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.47) include `SHA256SUMS.txt`. The editor plugin is an optional, separate installation; follow its [setup and compatibility guide](docs/unreal-editor-plugin.md).
+[Release assets and checksums](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.48) include `SHA256SUMS.txt`. The editor plugin is an optional, separate installation; follow its [setup and compatibility guide](docs/unreal-editor-plugin.md).
 
-The complete manual ships in `Documentation/`: open `Documentation/Documentation.html` directly with its `DocData/` resources, or use Help / F1. Reading works through `file://`, without a web server, CDN or account. English is the default; French is complete and its selection is independent of the partially translated application UI.
+The complete manual ships in `Documentation/`: open `Documentation/Documentation.html` directly with its `DocData/` resources, or use Help / F1. Reading works through `file://`, without a web server, CDN or account. English is the default; French is complete and its selection is independent of the partially translated application UI. Start with the [first-session tutorial](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/welcome/first-session), then [create a project](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/projects/required-choices) or [install a pack](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/install/review-the-installation-window). The [troubleshooting guide](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/troubleshooting/common-symptoms) pairs symptoms with checks and expected outcomes. Assistant instructions ship separately in `Documentation/DocAI.md`.
 
 <a id="données-et-mises-à-jour"></a>
 
 ### Data and updates
 
-Settings, catalogs and logs default to `%LOCALAPPDATA%\CyEngineHub`. Configure package/cache folders separately. An empty `portable.flag` beside the executable selects a local `Data` directory; preserve both during manual ZIP updates. The installer targets a per-user installation, not a portable directory. Installation/uninstallation does not delete libraries or projects.
+Settings, catalogs and logs default to `%LOCALAPPDATA%/CyEngineHub`. Complete `*-portable.zip` archives keep their own `Data` directory and updater, including after a folder move. The legacy `portable.flag` mode remains supported. Preserve portable data during migration; the installer creates a separate per-user installation. Projects and libraries remain in their configured locations.
 
-The application checks official GitHub releases at startup and proposes available updates. Settings → Advanced → Updates controls startup checks and prereleases; the Alpha/Beta channel is enabled by default for this Alpha. Downloaded updates are verified before the application closes and launches the installer. Epic/Fab sign-in supports an embedded window and a [manual external-browser mode](docs/fab-login.md); offline catalogs remain available where already cached.
+All application updates use the CyInstaller engine in this copy’s `_cyinstall/` directory. Settings → Advanced → Updates controls startup checks and prereleases. GitHub mode verifies the configured public repository over HTTPS and checks SHA-256; it does not claim an Ed25519 signature. The engine coordinates normal closure, replacement, relaunch and startup confirmation. [Installed/portable migration and trust limits](docs/application-updates.md). Epic/Fab also offers [manual external-browser sign-in](docs/fab-login.md).
 
 <a id="compiler-et-tester"></a>
 <a id="build-and-test"></a>
@@ -133,7 +133,7 @@ node website/preview.mjs --port 4789 --base /showcase/
 
 Open `http://127.0.0.1:4789/showcase/`, or open the generated `dist/website/index.html` directly. The [showcase build and verification guide](website/README.md) explains local use; these commands do not publish or deploy anything.
 
-Windows packaging additionally needs Inno Setup 7 and matching, privacy-checked native conversion adapters. `tools/release/build-windows.ps1` runs tests, stages self-contained executables and documentation, checks the package, and creates the installer, ZIP and hashes; it does not publish them. See the [native UI build guide](docs/cyui-migration.md) and [release workflow](docs/application-updates.md). Unreal adapters and the editor client have separate engine-specific build requirements.
+Windows packaging uses the verified CyInstaller engine and matching, privacy-checked native conversion adapters; no signing key is required. `tools/release/build-windows.ps1` runs tests, stages self-contained executables and documentation, checks the package, and creates the installer, ZIP and hashes; it does not publish them. See the [native UI build guide](docs/cyui-migration.md) and [release workflow](docs/application-updates.md). Unreal adapters and the editor client have separate engine-specific build requirements.
 
 </details>
 
@@ -148,16 +148,16 @@ CyEngineHub's own source, bundled scripts and documentation use **[GPLv3 only](L
 | Library · source | License · terms | Use / scope |
 | --- | --- | --- |
 | [Avalonia 12.1.1](https://github.com/AvaloniaUI/Avalonia) | [MIT](https://licenses.nuget.org/MIT) and package notices | Native windows, rendering, dialogs and the classic fallback. |
-| [CyUI 1.2.0](https://github.com/MrMybal/CyUI) | [MIT](LICENCES/CyUI/LICENSE) | Pinned native UI modules; bundled Lexilla/Scintilla/SciTE components retain [their notices](LICENCES/CyUI/THIRD_PARTY_NOTICES.md). |
+| [CyUI 1.3.0](https://github.com/MrMybal/CyUI) | [MIT](LICENCES/CyUI/LICENSE) | Pinned native UI modules; bundled Lexilla/Scintilla/SciTE components retain [their notices](LICENCES/CyUI/THIRD_PARTY_NOTICES.md). |
 | [Dear ImGui 1.92.1](https://github.com/ocornut/imgui) / [cimgui](https://github.com/JunaMeinhold/cimgui) | [MIT](LICENCES/DearImGui/LICENSE.txt) / [MIT](LICENCES/cimgui/LICENSE) | Native controls and the application's C ABI bridge. |
 | [Hexa.NET.ImGui 2.2.8.5](https://github.com/HexaEngine/Hexa.NET.ImGui) / [HexaGen.Runtime](https://github.com/HexaEngine/HexaGen) | [MIT](LICENCES/Hexa.NET.ImGui/LICENSE.txt) / [MIT](LICENCES/HexaGen.Runtime/LICENSE.txt) | .NET/native bindings. |
 | [Silk.NET.OpenGLES 2.23.0](https://github.com/dotnet/Silk.NET) | [MIT](https://licenses.nuget.org/MIT) | OpenGL ES bindings for rendering. |
 | [Microsoft.Data.Sqlite 8.0.30](https://github.com/dotnet/efcore) | [MIT](https://licenses.nuget.org/MIT) and native-component notices | Local data access; retain SQLite and other transitive package notices. |
 | [Microsoft WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4191.47) | [Microsoft terms](THIRD_PARTY_NOTICES.md#microsoft-edge-webview2) | Windows embedded sign-in, marketplace pages and offline help; the browser runtime is separately installed. |
 | [.NET 8 runtime](https://github.com/dotnet/runtime) | [MIT and component notices](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT) | Runtime included in the Windows distribution. |
-| [CyDoc 0.1.0](https://github.com/MrMybal/CyDoc) | [MIT](https://github.com/MrMybal/CyDoc/blob/6ddf9a582defb2f11fbb3f992afef6f98dcadc93/LICENSE) | Offline reader with image/gallery modules; its full license ships in `Documentation/DocData/`. |
+| [CyDoc 0.2.0](https://github.com/MrMybal/CyDoc) | [MIT](https://github.com/MrMybal/CyDoc/blob/9837f815cdaa67e3206f68e15d04f4700f040dbf/LICENSE) | Offline reader with image/gallery modules; its full license ships in `Documentation/DocData/`. |
 | [egs-api-rs](https://github.com/AchetaGames/egs-api-rs) | [MIT](THIRD_PARTY_NOTICES.md#egs-api-rs) | Adapted Epic manifest/chunk and Fab compatibility code. |
-| [CyMCPSDK 0.7.1](https://github.com/MrMybal/CyMCPSDK) | MIT | Integrated chat, MCP tools and repair jobs. |
+| [CyMCPSDK 0.7.5](https://github.com/MrMybal/CyMCPSDK) | MIT | Integrated chat, MCP tools and repair jobs. |
 
 ### Documentation build and tests
 
@@ -175,7 +175,7 @@ These tables index the main components; they are not exhaustive transitive notic
 
 - [English documentation](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/welcome) · [French documentation](https://mrmybal.github.io/CyEngineHub/Documentation.html#/fr/welcome) — the actual HTML reader, also bundled offline.
 - [Source repository](https://github.com/MrMybal/CyEngineHub) · [Releases](https://github.com/MrMybal/CyEngineHub/releases) · [Issue tracker](https://github.com/MrMybal/CyEngineHub/issues).
-- [alpha.47 notes](docs/releases/v2.0.0-alpha.47.en.md) · [Licensing scope](LICENSING.md).
+- [alpha.48 notes](docs/releases/v2.0.0-alpha.48.en.md) · [Licensing scope](LICENSING.md).
 - Developer references: [architecture](docs/architecture.md), [extension SDK](docs/extensions.md), [source converters](docs/source-converters.md), [optional MCP setup](extensions/builtin/cyenginehub.unreal-version-bridge/mcp/README.md).
 
 <a id="optional-megascans-catalog-access"></a>

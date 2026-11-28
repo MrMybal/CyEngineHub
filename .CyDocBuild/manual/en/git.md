@@ -5,7 +5,10 @@ description: Inspect branches, check remotes and fetch without replacing your wo
 section: Engines and projects
 parent: engines
 order: 4
-revision: 2
+revision: 3
+kind: guide
+previous: engines
+next: builds
 ---
 # Git branches and source engines {#git-branches-and-source-engines}
 

@@ -5,7 +5,10 @@ description: Lisez les mesures partielles, réglez les quotas et nettoyez les do
 section: Réglages et maintenance
 parent: settings
 order: 20
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: settings
+next: app-updates
 ---
 # Stockage, quotas et nettoyage sûr {#storage-quotas-and-safe-cleaning}
 
@@ -20,7 +23,7 @@ Une compression supérieure peut réduire le package final mais consomme temps/C
 ## Safe Clean {#safe-clean}
 
 ```diagram
-{"type":"flow","title":"Étapes du processus","nodes":[{"id":"step-0","label":"Analyser les emplacements connus et vérifier les mesures partielles","x":20,"y":20,"width":576},{"id":"step-1","label":"Préparer le plan d’un dossier généré autorisé","x":20,"y":130,"width":576},{"id":"step-2","label":"Relire chemin exact, taille et suppression définitive","x":20,"y":240,"width":576},{"id":"step-3","label":"Confirmer ; nouvelle validation avant suppression","x":20,"y":350,"width":576},{"id":"step-4","label":"Réanalyser après réussite ou annulation","x":20,"y":460,"width":576}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}]}
+{"type":"flow","title":"Relire le plan avant suppression définitive","nodes":[{"id":"step-0","label":"Analyser les emplacements connus et vérifier les mesures partielles","x":20,"y":20,"width":576},{"id":"step-1","label":"Préparer le plan d’un dossier généré autorisé","x":20,"y":130,"width":576},{"id":"step-2","label":"Relire chemin exact, taille et suppression définitive","x":20,"y":240,"width":576},{"id":"step-3","label":"Confirmer ; nouvelle validation avant suppression","x":20,"y":350,"width":576},{"id":"step-4","label":"Réanalyser après réussite ou annulation","x":20,"y":460,"width":576}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"Seuls les dossiers générés pris en charge sont admissibles. Vérifiez le chemin exact puis relancez l’analyse après une opération terminée ou annulée."}
 ```
 
 Safe Clean supprime définitivement des fichiers générés ; ce n’est pas la Corbeille. Les cibles projet comprennent Intermediate, Binaries, DerivedDataCache, Saved/Logs, Saved/Cooked et Saved/StagedBuilds, plus Engine/DerivedDataCache du moteur. La régénération peut être longue et exiger une toolchain fonctionnelle. Fermez les processus concernés. L’annulation peut laisser un nettoyage partiel.

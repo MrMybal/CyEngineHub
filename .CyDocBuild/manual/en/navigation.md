@@ -5,7 +5,10 @@ description: Find catalogs, return to detail sheets and understand task states.
 section: Getting started
 parent: welcome
 order: 1
-revision: 2
+revision: 3
+kind: guide
+previous: welcome
+next: engines
 ---
 # Navigation and task states {#navigation-and-task-states}
 

@@ -5,7 +5,10 @@ description: Connectez Epic/Fab, choisissez la bonne variante et vérifiez les m
 section: Assets et bibliothèques
 parent: library
 order: 9
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: library
+next: downloads
 ---
 # Compte Epic / Fab et assets possédés {#epic-fab-account-and-owned-assets}
 

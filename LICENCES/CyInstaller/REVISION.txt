@@ -1,0 +1,7 @@
+CyInstaller v0.1.0, published 2026-11-28
+Source: https://github.com/MrMybal/CyInstaller
+Revision: 410d520f2f7298f61f8046b27d1e7ce0f338a37a
+Windows x64 archive SHA-256: d7101dea81fcc572ceb12033638ec3a2367d02dc5f28fe80424b25193e2ae43d
+cyinstall.exe SHA-256: 6fdc0456e894aee7bd277f8268b267d90258e0369abbe6fbdc3c47b1e2054a6d
+cyinstall-ui.exe SHA-256: 551271a46f38d6f95c944ebec95265450d298affcc5d28b5ef87da95d3abe2d2
+Application update policy: explicit GitHub mode (HTTPS and SHA-256), without Ed25519 signing.

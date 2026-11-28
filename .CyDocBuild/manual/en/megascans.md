@@ -5,7 +5,10 @@ description: Distinguish historical Quixel content from direct and web Fab sourc
 section: Assets and libraries
 parent: library
 order: 10
-revision: 2
+revision: 3
+kind: guide
+previous: library
+next: downloads
 ---
 # Megascans, collections and Fab Web {#megascans-collections-and-fab-web}
 

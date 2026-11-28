@@ -1,0 +1,130 @@
+{
+  "source": {
+    "github": "MrMybal/CyEngineHub"
+  },
+  "files": {
+    "exclude": [
+      "portable.flag",
+      "Data/**"
+    ],
+    "mutable": []
+  },
+  "schema_version": 1,
+  "install": {
+    "default_dir": {
+      "user": "{programs}/CyEngineHub-CyInstaller"
+    },
+    "scopes": [
+      "user"
+    ],
+    "launch_after_install": true,
+    "default_scope": "user",
+    "allow_custom_dir": true
+  },
+  "prerequisites": [
+    {
+      "reason": {
+        "en": "Marketplace sign-in in the embedded browser",
+        "fr": "Connexion aux marketplaces dans la fenêtre intégrée"
+      },
+      "required": false,
+      "id": "webview2",
+      "arch": "x64"
+    }
+  ],
+  "integration": {
+    "shortcuts": [
+      {
+        "location": "start_menu",
+        "name": "CyEngineHub Desktop",
+        "target": "{install_dir}/CyEngineHub.Desktop.exe"
+      },
+      {
+        "location": "desktop",
+        "name": "CyEngineHub Desktop",
+        "option": "desktop_shortcut",
+        "target": "{install_dir}/CyEngineHub.Desktop.exe"
+      }
+    ]
+  },
+  "options": [
+    {
+      "default": false,
+      "label": {
+        "en": "Desktop shortcut",
+        "fr": "Raccourci sur le bureau"
+      },
+      "type": "bool",
+      "id": "desktop_shortcut"
+    }
+  ],
+  "update": {
+    "check_interval_hours": 24,
+    "confirm_attempts": 3,
+    "confirm_startup": true,
+    "default_channel": "beta",
+    "channels": [
+      "stable",
+      "beta"
+    ],
+    "auto_download": false
+  },
+  "paths": {
+    "extra": [
+      {
+        "category": "config",
+        "path": "{localappdata}/CyUEHub"
+      }
+    ],
+    "data": "{localappdata}/CyEngineHub",
+    "config": "{localappdata}/CyEngineHub",
+    "logs": "{localappdata}/CyEngineHub/Logs",
+    "cache": "{localappdata}/CyEngineHub/Updates"
+  },
+  "app": {
+    "publisher": "CyberAlien",
+    "icon": "assets/icon.ico",
+    "homepage": "https://github.com/MrMybal/CyEngineHub",
+    "description": {
+      "en": "Engine, project and development resource manager",
+      "fr": "Gestionnaire de moteurs, projets et ressources de développement"
+    },
+    "name": "CyEngineHub",
+    "id": "mrmybal.cyenginehub",
+    "file_name": "CyEngineHub",
+    "license": "assets/LICENSE.txt"
+  },
+  "signing": {
+    "mode": "github"
+  },
+  "processes": {
+    "close_strategy": "graceful",
+    "graceful_timeout_s": 60,
+    "extra_names": [
+      "CyEngineHub.Mcp.exe",
+      "CyEngineHub.AssetBridge.Tool.exe",
+      "CyEngineHub.VersionBridge.Tool.exe"
+    ]
+  },
+  "$schema": "https://raw.githubusercontent.com/MrMybal/CyInstaller/main/schema/cyinstaller.schema.json",
+  "platforms": {
+    "windows": {
+      "archs": [
+        "x64"
+      ],
+      "main_executable": "CyEngineHub.Desktop.exe",
+      "min_os": "10.0.17763"
+    }
+  },
+  "portable": {
+    "windows": true,
+    "config": "Data",
+    "data": "Data",
+    "cache": "Data/Cache",
+    "logs": "Data/Logs",
+    "preserve": [
+      "Data",
+      "portable.flag"
+    ]
+  }
+}

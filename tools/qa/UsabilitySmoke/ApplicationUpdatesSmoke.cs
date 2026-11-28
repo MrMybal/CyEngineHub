@@ -9,126 +9,67 @@ static partial class Program
     static async Task TestApplicationUpdates(Window window, MainWindowViewModel vm,
         ApplicationUpdateFixtureSettings settings, ApplicationUpdateFixtureService service, RecordingLauncher launcher)
     {
-        // Exercise InitializeAsync itself; hold unrelated initialization pending.
         settings.GateTheme = true;
         service.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var initialize = vm.InitializeAsync();
         try
         {
             await Wait(() => settings.ThemeReached && service.Checks == 1);
-            Check(!initialize.IsCompleted && vm.IsUpdateCheckActive,
-                "Startup begins update metadata lookup before unrelated initialization can complete");
-            Check(service.Repository == MainWindowViewModel.OfficialUpdateRepository && service.CurrentVersion == vm.ApplicationVersion && service.IncludePrereleases && service.HasCancellation,
-                "Fresh alpha startup uses the official repository, semantic app version, alpha channel and bounded cancellation");
-            await ImGuiDiagnostics.FramesAsync(window, 4);
-            Check(ImGuiDiagnostics.Elements(window).Contains("updates/checking"), "Startup lookup has a visible sidebar indicator");
-            await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "app-update-checking.png"));
-            var release = new ApplicationRelease(new(99, 0, 0), "v99.0.0-alpha.1", "CyEngineHub · Fixture update",
-                "Fixture release notes. No network access or real installer in this test.",
-                new("https://github.com/MrMybal/CyEngineHub/releases/tag/v99.0.0-alpha.1"), DateTimeOffset.UtcNow,
-                new("Fixture-Setup.exe", new("https://example.invalid/Fixture-Setup.exe"), 42), null, new string('a', 64));
-            service.Release = release; service.Gate.SetResult(release); service.Gate = null;
+            Check(!initialize.IsCompleted && vm.IsUpdateCheckActive && service.Automatic,
+                "Automatic CyInstaller lookup runs in the background before unrelated initialization completes");
+            Check(service.PreferenceWrites == 1 && service.Preferences.IncludePrereleases,
+                "Legacy preferences migrate once into engine configuration");
+            var release = new ApplicationRelease("v2.0.0-alpha.48", "CyEngineHub", "Engine-selected signed release notes",
+                new("https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.48"), DateTimeOffset.UtcNow);
+            service.Result = new(release, "update_available");
+            service.Gate.SetResult(service.Result); service.Gate = null;
             await Wait(() => vm.IsUpdateAvailablePopupVisible && !vm.IsUpdateCheckActive);
-            Check(!initialize.IsCompleted && vm.AvailableUpdate == release && service.Downloads == 0 && launcher.Launches.Count == 0,
-                "A newer release is proposed even while startup is pending, without automatic download or execution");
+            Check(vm.AvailableUpdate == release && service.Windows == 0, "Engine-selected release is displayed without executing a setup");
             await ImGuiDiagnostics.FramesAsync(window, 4);
-            var elements = ImGuiDiagnostics.Elements(window);
-            await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "app-update-proposal.png"));
-            Check(new[] { "command/PostponeUpdateCommand/", "command/OpenAvailableUpdateReleaseCommand/", "command/DownloadAndInstallUpdateCommand/" }
-                .All(prefix => elements.Any(element => element.StartsWith(prefix, StringComparison.Ordinal))),
-                "The actual popup renders Later, release details and explicit installation controls");
-            window.Width = 900; window.Height = 700;
-            await ImGuiDiagnostics.FramesAsync(window, 4);
-            foreach (var prefix in new[] { "command/PostponeUpdateCommand/", "command/OpenAvailableUpdateReleaseCommand/", "command/DownloadAndInstallUpdateCommand/" })
-            {
-                var element = ImGuiDiagnostics.Elements(window).Single(key => key.StartsWith(prefix, StringComparison.Ordinal));
-                var bounds = ImGuiDiagnostics.ElementBounds(window, element);
-                Check(bounds.X >= 0 && bounds.Z <= window.Width && bounds.Y >= 0 && bounds.W <= window.Height,
-                    "Update dialog action remains visible at 900 × 700: " + prefix);
-            }
-            await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "app-update-proposal-narrow.png"));
-            window.Width = 1280; window.Height = 820;
-            await ImGuiDiagnostics.FramesAsync(window, 4);
-            await ImGuiDiagnostics.ClickAsync(window, "command/OpenAvailableUpdateReleaseCommand");
-            Check(launcher.OpenedUris.Last() == release.ReleaseUri && service.Downloads == 0, "Release details do not download an installer");
             await ImGuiDiagnostics.ClickAsync(window, "command/PostponeUpdateCommand");
-            Check(!vm.IsUpdateAvailablePopupVisible && service.Downloads == 0, "Later dismisses the proposal without downloading");
-            await ImGuiDiagnostics.FramesAsync(window, 4);
-            Check(ImGuiDiagnostics.Elements(window).Contains("updates/available"), "A postponed release remains accessible in the sidebar");
-            await ImGuiDiagnostics.ClickAsync(window, "action/ShowAvailableUpdateCommand");
-            Check(vm.IsUpdateAvailablePopupVisible && service.Checks == 1, "The sidebar reopens the same proposal without another lookup");
-            await ImGuiDiagnostics.EscapeAsync(window);
-            Check(!vm.IsUpdateAvailablePopupVisible && service.Downloads == 0, "Escape postpones the update and releases modal input capture");
-            await Invoke("CheckForUpdatesOnStartupAsync");
-            Check(service.Checks == 1, "Repeated startup requests do not duplicate the automatic lookup");
-
-            service.Release = release with { Installer = null, Checksum = null, ExpectedSha256 = null };
-            await Invoke("CheckForUpdatesAsync", true);
-            Check(vm.IsUpdateAvailablePopupVisible && !vm.CanInstallAvailableUpdate && service.Downloads == 0,
-                "A release without a verifiable installer is still proposed with notes, but cannot auto-install");
-            await ImGuiDiagnostics.FramesAsync(window, 4);
+            Check(!vm.IsUpdateAvailablePopupVisible && service.Windows == 0, "Later keeps the application running without launching an updater");
+            vm.ShowAvailableUpdateCommand.Execute(null);
+            await ImGuiDiagnostics.FramesAsync(window, 3);
+            service.WindowGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
             await ImGuiDiagnostics.ClickAsync(window, "command/DownloadAndInstallUpdateCommand");
-            Check(service.Downloads == 0, "The rendered installation button is disabled when release files are incomplete");
-            vm.PostponeUpdateCommand.Execute(null);
-
-            service.Release = null;
+            await Wait(() => service.Windows == 1);
+            Check(service.IsUpdateWindowOpen && vm.IsCyInstallerWindowOpen && !vm.IsUpdateDownloadProgressVisible,
+                "Explicit update action opens CyInstaller while the application remains usable");
+            service.WindowGate.SetResult();
+            await Wait(() => !vm.IsUpdateDownloadActive);
+            Check(!service.IsUpdateWindowOpen && launcher.Launches.Count == 0, "CyInstaller Later does not trigger the historical installer helper");
+            service.Result = new(null, "up_to_date", Offline: true, Cached: true);
             await Invoke("CheckForUpdatesAsync", true);
-            Check(vm.HasCheckedForUpdates && !vm.IsUpdateCheckFailed && vm.AvailableUpdate is null && !vm.IsUpdateAvailablePopupVisible,
-                "An up-to-date result clears any stale proposal");
-            await ImGuiDiagnostics.FramesAsync(window, 4);
-            Check(ImGuiDiagnostics.Elements(window).Contains("updates/current"), "Successful lookup is visibly distinguished from no check");
-
-            ResetStartup(); service.Failure = new HttpRequestException("Fixture offline");
-            var priorStatus = vm.StatusMessage;
-            await Invoke("CheckForUpdatesOnStartupAsync");
-            Check(vm.IsUpdateCheckFailed && !vm.IsUpdateCheckActive && !vm.IsUpdateAvailablePopupVisible && vm.StatusMessage == priorStatus && vm.UpdateStatus.Contains("impossible"),
-                "Offline startup logs a non-blocking failure, never claims current or opens an application error");
-            await ImGuiDiagnostics.FramesAsync(window, 4);
-            Check(ImGuiDiagnostics.Elements(window).Contains("updates/retry") && !ImGuiDiagnostics.Elements(window).Contains("updates/current"),
-                "Offline status offers a visible retry instead of an up-to-date claim");
-            await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "app-update-offline.png"));
+            Check(!service.Automatic && !vm.HasCheckedForUpdates && vm.UpdateStatus.Contains("cache", StringComparison.Ordinal),
+                "Manual checks omit auto and cached offline results never claim the application is current");
+            service.Failure = new ApplicationUpdateException("signature rejected (code 4)");
+            await Invoke("CheckForUpdatesOnStartupAsync"); // already requested: remains single-shot
+            try { await Invoke("CheckForUpdatesAsync", true); } catch (ApplicationUpdateException) { }
+            Check(vm.IsUpdateCheckFailed && vm.AvailableUpdate is null && !vm.HasCheckedForUpdates,
+                "Signature/transport errors clear stale proposals and remain retryable");
             service.Failure = null;
-            var beforeRetry = service.Checks;
-            await ImGuiDiagnostics.ClickAsync(window, "action/CheckForUpdatesCommand");
-            await Wait(() => service.Checks > beforeRetry && !vm.IsUpdateCheckActive);
-            Check(!vm.IsUpdateCheckFailed && vm.UpdateStatus.Contains("à jour"), "Manual retry recovers after an offline startup");
-
-            await settings.SetAsync(MainWindowViewModel.AutoCheckStableUpdatesSetting, "False");
-            await settings.SetAsync(MainWindowViewModel.IncludePrereleaseUpdatesSetting, "False");
-            await Invoke("LoadUpdateSettingsAsync"); ResetStartup();
-            var beforeDisabled = service.Checks;
-            await Invoke("CheckForUpdatesOnStartupAsync");
-            Check(!vm.AutoCheckStableUpdates && !vm.IncludePrereleaseUpdates && service.Checks == beforeDisabled,
-                "Persisted opt-out and stable-channel preferences remain respected");
+            service.Result = new(null, "up_to_date");
             await Invoke("CheckForUpdatesAsync", true);
-            Check(service.Checks == beforeDisabled + 1 && !service.IncludePrereleases,
-                "Manual lookup remains possible with startup checks disabled and uses the saved channel");
-
-            service.Release = release;
-            await Invoke("CheckForUpdatesAsync", true);
-            var ready = 0; vm.UpdateInstallerReady += (_, _) => ready++;
-            await ImGuiDiagnostics.FramesAsync(window, 4);
-            await ImGuiDiagnostics.ClickAsync(window, "command/DownloadAndInstallUpdateCommand");
-            await Wait(() => ready == 1 && !vm.IsUpdateDownloadActive);
-            Check(service.Downloads == 1 && launcher.Launches.Count == 0,
-                "Only an explicit install click invokes the download service and verified-updater handoff");
+            Check(vm.HasCheckedForUpdates && !vm.IsUpdateCheckFailed, "A successful explicit engine result clears the error state");
+            var writes = service.PreferenceWrites;
+            service.Preferences = new(false, false);
+            await Invoke("LoadUpdateSettingsAsync");
+            Check(service.PreferenceWrites == writes && !vm.AutoCheckStableUpdates && !vm.IncludePrereleaseUpdates,
+                "Reloading preserves changes made in CyInstaller instead of replaying legacy preferences");
+            service.IsManaged = false;
+            await Invoke("LoadUpdateSettingsAsync");
+            Check(vm.UpdateStatus.Contains("setup", StringComparison.OrdinalIgnoreCase), "Missing installation offers setup/repair without any legacy fallback");
+            Check(launcher.OpenedUris.Count == 0, "No release or setup is opened automatically");
         }
-        finally
-        {
-            settings.AbortInitialization();
-            await initialize;
-        }
-
+        finally { settings.AbortInitialization(); await initialize; }
         Task Invoke(string name, params object[] args) => (Task)typeof(MainWindowViewModel).GetMethod(name, Private)!.Invoke(vm, args)!;
-        void ResetStartup() => typeof(MainWindowViewModel).GetField("_startupUpdateCheckStarted", Private)!.SetValue(vm, false);
         static async Task Wait(Func<bool> condition)
         {
             var until = DateTime.UtcNow.AddSeconds(10);
             while (!condition() && DateTime.UtcNow < until) await Task.Delay(20);
-            Check(condition(), "Application update fixture completed its pending transition");
+            Check(condition(), "Update fixture completed its pending transition");
         }
     }
-
     sealed class ApplicationUpdateFixtureSettings(ISettingsStore inner) : ISettingsStore
     {
         readonly TaskCompletionSource<string?> _theme = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -140,33 +81,31 @@ static partial class Program
             return inner.GetAsync(key, token);
         }
         public Task SetAsync(string key, string value, CancellationToken token = default) => inner.SetAsync(key, value, token);
-        public void AbortInitialization() => _theme.TrySetException(new OperationCanceledException("Fixture: stop unrelated initialization after update tests."));
+        public void AbortInitialization() => _theme.TrySetException(new OperationCanceledException("Fixture finished."));
     }
-
     sealed class ApplicationUpdateFixtureService : IApplicationUpdateService
     {
+        public bool IsManaged { get; set; } = true;
+        public bool IsDevelopmentBuild => false;
+        public bool IsUpdateWindowOpen { get; private set; }
+        public string SourceRepository => MainWindowViewModel.OfficialUpdateRepository;
         public int Checks { get; private set; }
-        public int Downloads { get; private set; }
-        public string Repository { get; private set; } = "";
-        public string CurrentVersion { get; private set; } = "";
-        public bool IncludePrereleases { get; private set; }
-        public bool HasCancellation { get; private set; }
-        public ApplicationRelease? Release { get; set; }
+        public int Windows { get; private set; }
+        public int PreferenceWrites { get; private set; }
+        public bool Automatic { get; private set; }
+        public ApplicationUpdatePreferences Preferences { get; set; } = new(true, true);
+        public ApplicationUpdateCheck Result { get; set; } = new(null, "up_to_date");
         public Exception? Failure { get; set; }
-        public TaskCompletionSource<ApplicationRelease?>? Gate { get; set; }
-        public Task<ApplicationRelease?> CheckForUpdateAsync(string repository, Version version, CancellationToken token = default) => CheckForUpdateAsync(repository, version.ToString(), false, token);
-        public async Task<ApplicationRelease?> CheckForUpdateAsync(string repository, string version, bool prereleases, CancellationToken token = default)
-        {
-            Checks++; Repository = repository; CurrentVersion = version; IncludePrereleases = prereleases; HasCancellation = token.CanBeCanceled;
-            if (Failure is not null) throw Failure;
-            return Gate is { } gate ? await gate.Task.WaitAsync(token) : Release;
-        }
-        public Task<VerifiedApplicationUpdate> DownloadAndVerifyAsync(ApplicationRelease release, string directory,
-            IProgress<ApplicationUpdateProgress>? progress = null, CancellationToken token = default)
-        {
-            Downloads++;
-            // Deliberately absent file: App's real updater is not wired into this fixture.
-            return Task.FromResult(new VerifiedApplicationUpdate(Path.Combine(Output, "NOT-AN-INSTALLER.exe"), new string('a', 64)));
-        }
+        public TaskCompletionSource<ApplicationUpdateCheck>? Gate { get; set; }
+        public TaskCompletionSource? WindowGate { get; set; }
+        public async Task<ApplicationUpdateCheck> CheckForUpdateAsync(bool automatic, CancellationToken cancellationToken = default)
+        { Checks++; Automatic = automatic; if (Failure is not null) throw Failure; return Gate is { } gate ? await gate.Task.WaitAsync(cancellationToken) : Result; }
+        public Task<ApplicationUpdatePreferences> GetPreferencesAsync(CancellationToken cancellationToken = default) => Task.FromResult(Preferences);
+        public Task SavePreferencesAsync(ApplicationUpdatePreferences preferences, CancellationToken cancellationToken = default)
+        { PreferenceWrites++; Preferences = preferences; return Task.CompletedTask; }
+        public async Task OpenUpdateWindowAsync(CancellationToken cancellationToken = default)
+        { Windows++; IsUpdateWindowOpen = true; try { if (WindowGate is { } gate) await gate.Task.WaitAsync(cancellationToken); } finally { IsUpdateWindowOpen = false; } }
+        public Task<bool> StartupAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task ConfirmStartupAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

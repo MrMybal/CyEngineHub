@@ -6,7 +6,9 @@ below concern third parties and do not relicense their code under the Hub licens
 
 ## Dear ImGui user interface
 
-- CyUI 1.2.0, revision `6ef01cfcdb197f3a89d64618ce5ef8818c704728` — MIT. https://github.com/MrMybal/CyUI
+- CyUI 1.3.0, revision `1e9ed1f5fb6981fb54644184766c44a3cb93691e` — MIT. https://github.com/MrMybal/CyUI
+- JetBrains Mono Regular 2.304, embedded in CyUI Core — SIL OFL 1.1. Notice: `LICENCES/CyUI/JetBrains-Mono-OFL.txt`.
+- MD4C, used by CyUI DocumentViews — MIT. Notice: `LICENCES/CyUI/MD4C-LICENSE.md`.
 - Dear ImGui 1.92.1 and cimgui — MIT. https://github.com/ocornut/imgui and https://github.com/JunaMeinhold/cimgui
 - Hexa.NET.ImGui 2.2.8.5 — MIT. https://github.com/HexaEngine/Hexa.NET.ImGui
 - Lexilla, Scintilla interface headers and SciTE language data, brought in by CyUI DocumentViews/Code — permissive Neil Hodgson licenses. No Scintilla editor is linked.
@@ -22,8 +24,8 @@ The exact source/ABI revisions and selected modules are recorded in
 
 ## CyMCPSDK
 
-CyMCPSDK 0.7.1 (MIT), revision `34d4bcae126bc83d1a2925b5047dac36e3d09d92`, is built from source.
-The Windows archive includes the SDK revision, license and the nlohmann/json, cpp-httplib and PicoSHA2 notices in `LICENCES/CyMCPSDK`.
+CyMCPSDK 0.7.5 (MIT), revision `35d2d4fd85982d3d0ba278594e85fa37f325b4f2`, is built from source.
+The Windows archive includes the SDK revision, license and the nlohmann/json, cpp-httplib, PicoSHA2 and libcurl notices in `LICENCES/CyMCPSDK`.
 
 ## Microsoft Edge WebView2
 
@@ -40,7 +42,7 @@ MIT license below. SDK license metadata/text is included in packaged build notic
 
 ## CyDoc offline documentation reader
 
-- CyDoc 0.1.0, revision `6ddf9a582defb2f11fbb3f992afef6f98dcadc93` — MIT.
+- CyDoc 0.2.0, revision `9837f815cdaa67e3206f68e15d04f4700f040dbf` — MIT.
   https://github.com/MrMybal/CyDoc
 - The complete MIT license is distributed in `Documentation/DocData/CYDOC-LICENSE.txt`.
 - Host documentation retains GPL-3.0-only (`Documentation/DocData/CYENGINEHUB-LICENSE.txt`).
@@ -74,3 +76,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## CyInstaller
+
+CyInstaller 0.1.0 (MIT), engine source revision `410d520f2f7298f61f8046b27d1e7ce0f338a37a`, provides installation, GitHub/HTTPS/SHA-256 update verification, autonomous portable updates, replacement and rollback. Its notices and those of its static dependencies are distributed under `LICENCES/CyInstaller`. The audited Windows CLI/UI hashes are recorded in `.cyinstaller/engine.lock.json`.

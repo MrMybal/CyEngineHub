@@ -5,7 +5,10 @@ description: Connect an AI client, review permissions and follow assisted operat
 section: Plugins and automation
 parent: extensions-sdk
 order: 19
-revision: 5
+revision: 6
+kind: guide
+previous: extensions-sdk
+next:
 ---
 # AI, MCP and assisted conversion {#ai-mcp-and-assisted-conversion}
 

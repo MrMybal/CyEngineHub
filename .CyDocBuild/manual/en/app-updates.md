@@ -1,30 +1,47 @@
 ---
 id: app-updates
 title: Update CyEngineHub itself
-description: Check published releases and decide when to install a hub update.
+description: Install and update the hub with CyInstaller.
 section: Settings and maintenance
 parent: settings
 order: 22
-revision: 2
+revision: 5
+kind: guide
+previous: storage
+next: troubleshooting
 ---
 # Update CyEngineHub itself {#update-cyenginehub-itself}
 
-The app updater checks published GitHub releases, not uncommitted code, tags alone or local development builds. The default repository is MrMybal/CyEngineHub. Configure the repository, startup check and prerelease channel under Settings → Advanced → Updates.
+CyEngineHub delegates updates to the CyInstaller engine shipped with its installation. Under **Settings → Advanced → Updates**, inspect the distribution source, select stable or Alpha/Beta and enable or disable startup checks. This release explicitly uses GitHub mode: the configured public repository, HTTPS and SHA-256, without an Ed25519 release signature or a signing key.
 
 ## Check and decide {#check-and-decide}
 
-A startup check begins after update preferences load, independently of catalog/account initialization, and times out rather than blocking the interface. The sidebar shows checking, current, available or retry after an error. Offline/error does not mean “up to date”. Manual checking remains available when startup checking is disabled.
+Checks run in the background. Automatic checks respect the configured interval; **Check now** requests an explicit check. Network and integrity failures never mean “up to date”. Cached and offline results are identified.
 
-An available version opens a proposal with notes and actions. Later/Escape dismisses it without downloading; the sidebar reopens it. A normal installed build does not silently download or launch an installer. A local build newer than published releases is not offered a downgrade.
+The hub displays the release notes selected by CyInstaller. **Later** or Escape closes the proposal without downloading. **Open CyInstaller** opens the engine window; choosing **Later** there also leaves the application usable. Accepting the update authorizes the engine to verify, download and install the proposed version.
+
+Save work and finish important tasks. Once accepted, the engine requests an orderly shutdown; the hub drains its services and tasks, then the engine waits for the process to exit, applies files and relaunches the application. It does not force data loss. A healthy installation confirms startup. After repeated starts without confirmation, CyInstaller can offer the previous version.
 
 ```diagram
-{"type":"flow","title":"Workflow steps","nodes":[{"id":"step-0","label":"Find a newer published release allowed by the selected channel","x":20,"y":20,"width":544},{"id":"step-1","label":"Review notes and choose Download and install","x":20,"y":130,"width":544},{"id":"step-2","label":"Download a Windows installer and verify SHA-256","x":20,"y":240,"width":544},{"id":"step-3","label":"Stop the hub cleanly; the updater waits for its process to exit","x":20,"y":350,"width":544},{"id":"step-4","label":"Run the verified installer; reopen and check the version","x":20,"y":460,"width":544}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}]}
+{"type":"flow","title":"CyInstaller application update","nodes":[{"id":"step-0","label":"CyInstaller checks the selected release channel","x":20,"y":20,"width":560},{"id":"step-1","label":"Open CyInstaller and accept the proposed update","x":20,"y":130,"width":560},{"id":"step-2","label":"The engine checks SHA-256 and downloads the payload","x":20,"y":240,"width":560},{"id":"step-3","label":"The hub exits normally; the engine applies the update","x":20,"y":350,"width":560},{"id":"step-4","label":"Relaunch and healthy confirmation, or rollback suggestion","x":20,"y":460,"width":560}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"Accept in CyInstaller, let the hub close normally, then verify the relaunched installation. Engine patches use a separate workflow."}
 ```
 
-## Missing proposal or unavailable installation {#missing-proposal-or-unavailable-installation}
+## First installation or repair {#missing-proposal-or-unavailable-installation}
 
-Check repository, channel and saved startup preference. Alpha/beta releases require the appropriate channel unless a release was explicitly published as the project's current non-prerelease. The Latest badge alone is not a quality/stability certification.
+An old Inno installation first needs a trusted CyInstaller setup. Exit the old copy, back up its profile outside both program directories and choose a separate empty destination. The suggested personal directory is **CyEngineHub-CyInstaller**. Nonempty destinations are rejected.
 
-Automatic installation needs a compatible Windows installer and a valid GitHub digest or checksum asset. Without them, the release/notes can remain visible while automatic installation is unavailable. A SHA mismatch rejects the downloaded installer. Do not bypass that check with a renamed file.
+Personal profiles retain their existing locations. Engines, projects and libraries are outside the replaced payload. Back up an old portable copy’s **Data** folder and avoid merging SQLite databases. Validate the new installation before removing old program files. If Windows startup was enabled, save it again from the new hub to update its executable path.
 
-Finish/cancel important tasks and keep backups before updating. The launcher refuses to run the installer if the old hub does not exit in time. Portable users should prefer the ZIP when retaining their portable location/profile; the Windows installer follows the ordinary installed-app route. Local binaries are not published automatically by building them. See [engine patches](doc:engine-updates) for Unreal revisions and [troubleshooting](doc:troubleshooting) for failures.
+Damaged installations request setup or repair without falling back to the old updater. Development builds explicitly disable automatic checks. The offline setup carries its payload; websetup and online updates require an actually published release accessible without GitHub authentication. Building files does not publish them.
+
+See [engine patches](doc:engine-updates) and [troubleshooting](doc:troubleshooting).
+
+## Autonomous portable updates {#portable-updates}
+
+Extract the complete `*-portable.zip` and run `CyEngineHub.Desktop.exe`. Its own updater and `_cyinstall/` travel with it; `Data` keeps settings, catalogs, cache and logs. Updates and rollback preserve this directory after a folder move, without modifying another portable copy or an installed application. `CyInstallerUpdate.exe` also opens this copy’s updater. The `*-portable-payload.zip` is for the updater, not initial extraction.
+
+For an old portable copy, close both copies, back up its `Data` outside them, then transfer it explicitly into a separately extracted new portable whose profile is still empty. Do not merge independent SQLite databases. The old `portable.flag` remains supported.
+
+## Previously signed local builds {#verification-mode}
+
+The public releases through alpha.47 used Inno. A local CyInstaller copy that already adopted Ed25519 or root trust refuses an ordinary update to GitHub mode. Obtain the new setup or complete portable archive through the trusted release channel and migrate to a separate folder while preserving the original copy and data. Do not edit installed trust metadata to bypass this refusal. HTTPS and matching checksums establish repository delivery and file integrity, not an independent publisher signature.

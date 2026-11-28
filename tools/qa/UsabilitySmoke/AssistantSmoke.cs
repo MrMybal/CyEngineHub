@@ -121,6 +121,74 @@ static partial class Program
             await Command(1, "--pipe", pipe + ".absent", "call", "hub_targets");
             Check(true, "CLI publishes JSON and distinct operation, usage and transport exit codes");
 
+            async Task VerifyDiscovery(HubMcpAccessProfile profile)
+            {
+                var requiresToken = profile is HubMcpAccessProfile.TokenOnly or HubMcpAccessProfile.Protected;
+                using var publicHttp = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+                var identity = new Uri(new Uri(vm.McpHttpUrl), "/.well-known/cymcp");
+                using var response = await publicHttp.GetAsync(identity);
+                using var metadata = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var fields = metadata.RootElement;
+                Check(response.StatusCode == HttpStatusCode.OK && fields.EnumerateObject().Count() == 5 &&
+                    fields.GetProperty("name").GetString() == "cyenginehub" &&
+                    fields.GetProperty("version").GetString() == pinned.GetProperty("version").GetString() &&
+                    fields.GetProperty("protocol").GetString() == "mcp" && fields.GetProperty("path").GetString() == "/mcp" &&
+                    fields.GetProperty("requiresToken").GetBoolean() == requiresToken,
+                    $"{profile} advertises only public identity and the active token requirement without credentials");
+
+                var start = new ProcessStartInfo(Path.GetFullPath("artifacts/cyui-native/Release/cyhub_mcp_tests.exe"))
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                    WorkingDirectory = Path.GetFullPath("artifacts/cyui-native/runtime/Release"),
+                };
+                start.ArgumentList.Add("--probe");
+                start.ArgumentList.Add(vm.McpHttpUrl);
+                using var probe = Process.Start(start)!;
+                var output = await probe.StandardOutput.ReadToEndAsync();
+                await probe.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+                using var found = JsonDocument.Parse(output);
+                Check(probe.ExitCode == 0 && found.RootElement.GetProperty("name").GetString() == "cyenginehub" &&
+                    found.RootElement.GetProperty("version").GetString() == pinned.GetProperty("version").GetString() &&
+                    found.RootElement.GetProperty("status").GetString() == (requiresToken ? "authentication_required" : "active") &&
+                    (!requiresToken || found.RootElement.GetProperty("advertised").GetBoolean()),
+                    $"SDK probe_local_mcp identifies the running desktop in {profile}");
+
+                var args = Environment.GetCommandLineArgs();
+                var hubIndex = Array.IndexOf(args, "--assistant-hub-cli");
+                if (hubIndex < 0 || profile is not (HubMcpAccessProfile.Free or HubMcpAccessProfile.Protected)) return;
+                var hubStart = new ProcessStartInfo(args[hubIndex + 1])
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                hubStart.ArgumentList.Add("--list");
+                // Isolate configuration; CyMCPHub must find this listener through its port scan.
+                var hubHome = Path.Combine(Output, "hub-discovery-profile");
+                Directory.CreateDirectory(hubHome);
+                hubStart.Environment["USERPROFILE"] = hubHome;
+                hubStart.Environment.Remove("CODEX_HOME");
+                hubStart.Environment["APPDATA"] = hubHome;
+                hubStart.Environment["LOCALAPPDATA"] = hubHome;
+                using var hub = Process.Start(hubStart)!;
+                try
+                {
+                    var inventoryText = hub.StandardOutput.ReadToEndAsync();
+                    var errors = hub.StandardError.ReadToEndAsync();
+                    await hub.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(40));
+                    Check(hub.ExitCode == 0, "CyMCPHub inventory command succeeds");
+                    using var inventory = JsonDocument.Parse(await inventoryText);
+                    var server = inventory.RootElement.GetProperty("servers").EnumerateArray().Single(item =>
+                        item.GetProperty("connection").TryGetProperty("url", out var address) && address.GetString() == vm.McpHttpUrl);
+                    Check(server.GetProperty("serverName").GetString() == "cyenginehub" &&
+                        server.GetProperty("serverVersion").GetString() == pinned.GetProperty("version").GetString() &&
+                        server.GetProperty("status").GetString() == (requiresToken ? "authentication_required" : "verified"),
+                        $"CyMCPHub port scan detects the desktop identity and {profile} status without configuration");
+                    await errors;
+                }
+                finally { if (!hub.HasExited) hub.Kill(entireProcessTree: true); }
+            }
+
+            await VerifyDiscovery(HubMcpAccessProfile.Free);
             using (var http = new LocalMcpTestClient(vm.McpHttpUrl))
             {
                 Check((await http.InitializeAsync(origin: "https://example.test")).Status == HttpStatusCode.Forbidden,
@@ -249,6 +317,10 @@ static partial class Program
                 await (Task)typeof(MainWindowViewModel).GetMethod("SaveMcpOptionsAsync", Private)!.Invoke(vm, null)!;
                 var saved = JsonSerializer.Deserialize<HubMcpOptions>((await settings.GetAsync("ai.mcp.options.v1"))!)!;
                 Check(saved.AccessProfile == profile && vm.McpEnabled, $"Saving {profile} persists the choice and restarts active MCP");
+                await (Task)typeof(MainWindowViewModel).GetMethod("LoadAiSettingsAsync", Private)!.Invoke(vm, null)!;
+                Check(vm.McpSelectedAccessProfile == vm.McpAccessProfiles[(int)profile] && vm.McpMaximumPageSize == 42,
+                    $"Reloading settings preserves explicit {profile} and saved limits");
+                await VerifyDiscovery(profile);
             }
 
             await ChangeProfile(HubMcpAccessProfile.Protected);

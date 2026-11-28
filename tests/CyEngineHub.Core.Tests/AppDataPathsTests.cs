@@ -43,6 +43,22 @@ public sealed class AppDataPathsTests
         Assert.False(File.Exists(legacyDatabase));
     }
 
+    [Fact]
+    public void ManagedPortableArchiveKeepsDataLocalWithoutLegacyFlag()
+    {
+        using var temporary = new TemporaryDirectory();
+        var engine = Directory.CreateDirectory(Path.Combine(temporary.Path, "_cyinstall"));
+        File.WriteAllText(Path.Combine(engine.FullName, "portable.json"), "{\"portable_format\":1,\"app_id\":\"mrmybal.cyenginehub\"}");
+        var external = Directory.CreateDirectory(Path.Combine(temporary.Path, "OutsideProfile")).FullName;
+        var paths = AppDataPaths.Resolve(temporary.Path, external);
+        Assert.True(paths.IsPortable);
+        Assert.Equal(Path.Combine(temporary.Path, "Data"), paths.RootDirectory);
+        Assert.Equal(Path.Combine(paths.RootDirectory, "Logs"), paths.LogsDirectory);
+        Assert.False(Directory.Exists(Path.Combine(external, "CyEngineHub")));
+        File.WriteAllText(Path.Combine(engine.FullName, "portable.json"), "damaged marker");
+        Assert.Equal(paths.RootDirectory, AppDataPaths.Resolve(temporary.Path, external).RootDirectory);
+    }
+
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

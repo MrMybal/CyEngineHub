@@ -4,7 +4,10 @@ title: Glossary, privacy and licenses
 description: Understand package terminology, privacy boundaries and component licenses.
 section: Reference
 order: 24
-revision: 2
+revision: 3
+kind: guide
+previous: welcome
+next:
 ---
 # Glossary, privacy and licenses {#glossary-privacy-and-licenses}
 

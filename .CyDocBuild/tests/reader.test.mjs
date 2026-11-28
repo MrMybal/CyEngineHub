@@ -11,7 +11,25 @@ test('Every published page is fully translated with stable sections and a valid 
  for(const en of manifest.pages.filter(p=>p.locale==='en')){
   const fr=docs.resolve(en.id,'fr');assert(fr&&!fr.fallback);assert.equal(en.parent,fr.page.parent);
   assert.deepEqual(en.headings.map(h=>h.id),fr.page.headings.map(h=>h.id));
+  assert.equal(en.previous,fr.page.previous);assert.equal(en.next,fr.page.next);
   assert.notEqual(en.text,fr.page.text);
+ }
+});
+
+test('The migration preserves every previously exported page, anchor, media identifier and alias',async()=>{
+ const before=JSON.parse(await readFile(new URL('tests/public-addresses.json',work),'utf8'));
+ for(const previous of before.pages){
+  const page=docs.resolve(previous.id,previous.locale)?.page;assert(page,previous.id);
+  for(const anchor of previous.anchors)assert(hasAnchor(page,anchor),previous.id+'#'+anchor);
+  for(const id of previous.media)assert(page.html.includes('data-cydoc-id="'+id+'"'));
+ }
+ for(const [alias,target] of Object.entries(before.aliases))assert.equal(manifest.aliases[alias],target);
+});
+
+test('Section search finds the tutorial action as a guide in both languages',()=>{
+ for(const locale of ['en','fr']){
+  const result=docs.search('HubFirstProject',locale,30,{kind:'guide'}).find(r=>r.page.id==='projects');
+  assert(result);assert.equal(result.anchor,'required-choices');assert(result.excerpt.includes('HubFirstProject'));
  }
 });
 test('All old human/contextual page identifiers have valid canonical destinations',async()=>{
@@ -19,6 +37,19 @@ test('All old human/contextual page identifiers have valid canonical destination
  for(const alias of Object.keys(config.aliases)){const route=docs.canonicalRoute({locale:'fr',pageId:alias});assert(docs.resolve(route.pageId,'fr'));}
  for(const [id,anchor] of [['projects','required-choices'],['settings','appearance-and-language'],['settings','connections']])assert(hasAnchor(docs.resolve(id,'fr').page,anchor));
  assert(docs.resolve('projects','fr').page.html.includes('data-cydoc-id="project-creation"'));
+});
+
+test('English and French README help links resolve to exported pages and sections',async()=>{
+ for(const file of ['README.md','README.fr.md']){
+  const content=await readFile(new URL('../'+file,work),'utf8');
+  const links=[...content.matchAll(/https:\/\/mrmybal\.github\.io\/CyEngineHub\/Documentation\.html(#[^\s)"<>]+)/g)];
+  assert(links.length>=6,file+' help entry points');
+  for(const [,fragment] of links){
+   const route=docs.canonicalRoute(parseLink(fragment,'en','welcome'));
+   const page=docs.resolve(route.pageId,route.locale)?.page;assert(page,fragment);
+   if(route.anchor)assert(hasAnchor(page,route.anchor),fragment);
+  }
+ }
 });
 test('Native F1/help bindings target only existing chapters, sections and media',async()=>{
  const vm=await readFile(new URL('../../src/CyEngineHub.Desktop/ViewModels/MainWindowViewModel.Documentation.cs',import.meta.url),'utf8');
@@ -47,6 +78,7 @@ test('Generated bootstrap mounts the current reader, hierarchy, search, theme an
   await new Promise(resolve=>setTimeout(resolve,30));
   const document=window.document,root=document.querySelector('#app');
   assert.equal(document.querySelector('h1').textContent,'Engines and associations');
+  assert.equal(document.querySelector('.pagination-next').getAttribute('href'),'#/en/projects/required-choices');
   assert.equal(root.dataset.theme,'dark');
   assert(document.querySelector('.header-search input'),'Global search is in the header');
   assert(document.querySelector('.side-nav details'),'Nested native disclosure navigation');
@@ -61,8 +93,30 @@ test('Generated bootstrap mounts the current reader, hierarchy, search, theme an
   await new Promise(resolve=>setTimeout(resolve,30));
   assert.equal(document.querySelector('h1').textContent,'Moteurs et associations');
   assert.equal(document.documentElement.lang,'fr');
+  assert.equal(document.querySelector('.pagination-next').getAttribute('href'),'#/fr/projects/required-choices');
   const theme=document.querySelector('[data-set-theme="paper"]');assert(theme);theme.click();assert.equal(root.dataset.theme,'paper');
   assert(document.querySelector('.brand img').getAttribute('src').includes('DocData/assets/app-logo.png'));
+ }finally{await window.happyDOM.close();}
+});
+
+test('The reader displays tutorial outcomes, a topic breadcrumb and in-window diagram enlargement',async()=>{
+ const window=new Window({url:'https://manual.fixture.invalid/Documentation.html#/fr/projects/required-choices',settings:{enableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true,disableCSSFileLoading:true}});
+ try{
+  const document=window.document;document.body.innerHTML='<div id="app"></div>';
+  window.eval(await readFile(new URL('DocData/data.js',out),'utf8'));window.eval(await readFile(new URL('DocData/viewer.js',out),'utf8'));
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert(document.querySelector('.page-breadcrumb [aria-current]'));
+  assert.equal(document.querySelectorAll('.content-steps .step-result').length,4);
+  assert(document.querySelector('.step-result').textContent.includes('Résultat attendu'));
+  assert(document.querySelector('.step-troubleshooting summary').textContent.includes('Si cette étape échoue'));
+  const figure=document.querySelector('article .diagram'),svg=figure.querySelector('svg');
+  assert.equal(figure.querySelectorAll('.diagram-description li').length,4);
+  assert(figure.querySelector('.diagram-description').textContent.includes('Éléments:'));
+  const button=figure.querySelector('.diagram-expand');assert.equal(button.textContent,'Agrandir le schéma');button.click();
+  const dialog=document.querySelector('dialog.diagram-dialog');assert(dialog.open);assert.equal(dialog.querySelector('svg'),svg);
+  assert(!document.fullscreenElement);
+  dialog.querySelector('button').click();assert(!dialog.open);assert.equal(figure.querySelector('svg'),svg);
+  assert.equal(document.activeElement,button);
  }finally{await window.happyDOM.close();}
 });
 test('Reader assets, media modules and gallery labels are locally complete',async()=>{

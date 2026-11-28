@@ -10,7 +10,10 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        using var instance = new SingleInstanceHost();
+        var root = AppContext.BaseDirectory;
+        var portable = File.Exists(Path.Combine(root, "portable.flag")) ||
+            File.Exists(Path.Combine(root, "_cyinstall", "portable.json"));
+        using var instance = new SingleInstanceHost(portableDirectory: portable ? root : null);
         if (!instance.IsPrimary)
         {
             instance.ActivatePrimaryAsync().GetAwaiter().GetResult();

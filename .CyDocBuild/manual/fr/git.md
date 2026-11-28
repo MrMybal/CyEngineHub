@@ -5,7 +5,10 @@ description: Inspectez les branches et récupérez les références sans remplac
 section: Moteurs et projets
 parent: engines
 order: 4
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: engines
+next: builds
 ---
 # Branches Git et moteurs sources {#git-branches-and-source-engines}
 

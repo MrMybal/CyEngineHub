@@ -1,6 +1,6 @@
 # Instance unique
 
-Le point d'entrée du hub acquiert un objet nommé Windows propre au compte utilisateur avant de construire Avalonia, les services, la base ou la file. Son nom ne dépend pas du dossier du binaire : deux copies de cette nouvelle version partagent le même verrou dans la session Windows.
+Le point d'entrée du hub acquiert un objet nommé Windows propre au compte utilisateur avant de construire Avalonia, les services, la base ou la file. Les installations classiques conservent leur verrou partagé. Une copie portable, reconnue par le marqueur CyInstaller ou `portable.flag`, inclut sa racine normalisée dans l’identité : un relancement active uniquement cette copie, sans rediriger vers une autre copie portable ou une installation classique.
 
 Le second lancement envoie uniquement une demande d'activation sur un canal local réservé au même utilisateur, puis quitte. Aucun argument (dont la restauration de file) n'est transmis ni exécuté par ce canal. Une demande reçue pendant le démarrage est conservée jusqu'à la création de la fenêtre. L'instance existante réaffiche sa fenêtre depuis le tray et restaure sa taille si elle était minimisée ; la mise au premier plan reste soumise aux règles de focus de Windows.
 

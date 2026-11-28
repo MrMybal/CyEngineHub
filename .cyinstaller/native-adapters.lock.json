@@ -1,0 +1,18 @@
+{
+  "origin": "Verified local CyEngineHub 2.0.0-alpha.47 package; unchanged adapter sources since v2.0.0-alpha.45",
+  "archive_sha256": "d8679cdb3a5c60a588dbbc849edcb714b34df1cad1996688b004cc52cba94c65",
+  "files": {
+    "UE_5.3/CyHubNativeBridge.uplugin": "6860155131b43ee99ee3712821487e4060ba19513a0f2f4a857ccff15c79cde0",
+    "UE_5.3/Binaries/Win64/UnrealEditor-CyHubNativeBridge.dll": "d0cd816724edc49ec11b275b3791cd2bf93e483969aad87bf8ae893892267c45",
+    "UE_5.3/Binaries/Win64/UnrealEditor.modules": "4963b6db75929c80cd50103e5105c2e3fc203e12f445509ddd4185f5dfb713d5",
+    "UE_5.5/CyHubNativeBridge.uplugin": "6860155131b43ee99ee3712821487e4060ba19513a0f2f4a857ccff15c79cde0",
+    "UE_5.5/Binaries/Win64/UnrealEditor-CyHubNativeBridge.dll": "a3803d63d7660e0dd1659c3d44db36a1c69369803e06dff2396d4be996bcd732",
+    "UE_5.5/Binaries/Win64/UnrealEditor.modules": "0f35a14afbc4e5ccc93b5e50b0d791ce049c06b08b288180a6d77a322e5e0c40",
+    "UE_5.6/CyHubNativeBridge.uplugin": "6860155131b43ee99ee3712821487e4060ba19513a0f2f4a857ccff15c79cde0",
+    "UE_5.6/Binaries/Win64/UnrealEditor-CyHubNativeBridge.dll": "11d5788d982d21e7e061d802945665f13637c85ecca1f95406de98afee3af6c0",
+    "UE_5.6/Binaries/Win64/UnrealEditor.modules": "4ec7f8e14a35c004f924e3acdf1d96d5834155baa2e9c7591ec6adc80e105d13",
+    "UE_5.7/CyHubNativeBridge.uplugin": "6860155131b43ee99ee3712821487e4060ba19513a0f2f4a857ccff15c79cde0",
+    "UE_5.7/Binaries/Win64/UnrealEditor-CyHubNativeBridge.dll": "2c3ed19ef5bbe6173f5b7655478808cd256d6a120423b41889683f43f0e18ec1",
+    "UE_5.7/Binaries/Win64/UnrealEditor.modules": "945ba22265dc7f50f71d4cf55bf4eef83cc0d817df7719516890d34b27d760f5"
+  }
+}

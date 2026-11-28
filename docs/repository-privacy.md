@@ -26,12 +26,19 @@ Release builds must use a fresh source snapshot and a new output directory, neve
 an old publication folder. `tools/release/build-windows.ps1` maps local compiler
 paths to a synthetic path, excludes symbols, and checks both staging and ZIP
 contents with `scripts/check-release-privacy.py`. Python 3 is required.
-Additionally unpack the generated Inno installer and inspect its payload with
-`--directory`; a scan of compressed installer bytes alone is insufficient. Compare
-the unpacked files to the audited staging files by SHA-256 before publication.
+Install the generated CyInstaller setup in its isolated `CYI_SANDBOX` and compare
+the extracted application files to the audited payload by SHA-256. Extract and
+scan the payload, complete portable and engine archives with `--directory`;
+a scan of compressed installer bytes alone is insufficient.
 Run Gitleaks with redaction on the outgoing history and source snapshot as well.
 These checks detect known patterns and private files, not all possible personal data.
 
 The removed Bridge key is detected by a pattern, never by including its full value
 in an allowlist, test, report or scanner. `python scripts/test_privacy.py` exercises
 ASCII/UTF-16 detection using synthetic fixtures only.
+
+A full-history scan still reports the retired Bridge key in a pre-removal commit.
+Keep this finding visible: do not suppress the rule or reintroduce the key.
+Outgoing commits and extracted distributions must pass separate scans. Removing
+the historical finding would require a separately authorized history rewrite;
+deleting old release records preserves those commits and does not remove it.

@@ -9,7 +9,7 @@ const read=file=>readFile(file,'utf8');
 async function walk(root){return (await Promise.all((await readdir(root,{withFileTypes:true})).map(e=>e.isDirectory()?walk(join(root,e.name)):[join(root,e.name)]))).flat().sort();}
 const config=JSON.parse(await read(join(work,'cydoc.config.json')));
 const sdk=['src/CyEngineHub.Fab/Conversion/AssetSourceConverters.cs','src/CyEngineHub.Fab/Installation/FabInstallationScriptModels.cs'];
-const inputs=[...await walk(join(work,'manual')),...await walk(join(work,'assets')),...['cydoc.config.json','dependency.json','generate.mjs','reader.mjs','reader.css','reader.html','legacy-index.html','legacy-route.js','verify.mjs','package-lock.json'].map(f=>join(work,f)),...sdk.map(f=>join(repo,f)),join(repo,'Directory.Build.props')];
+const inputs=[...await walk(join(work,'manual')),...await walk(join(work,'assets')),...['cydoc.config.json','dependency.json','generate.mjs','reader.mjs','reader.css','reader.html','legacy-index.html','legacy-route.js','verify.mjs','package-lock.json','internal/DocAI.md'].map(f=>join(work,f)),...sdk.map(f=>join(repo,f)),join(repo,'Directory.Build.props')];
 async function fingerprint(){return createHash('sha256').update((await Promise.all(inputs.map(async f=>relative(repo,f)+':'+createHash('sha256').update(await readFile(f)).digest('hex')))).join('\n')).digest('hex');}
 const cache=join(work,'.cache');await mkdir(cache,{recursive:true});
 if(!process.argv.includes('--force')&&await read(join(cache,'input.sha256')).catch(()=>null)===await fingerprint()&&await stat(join(output,'Documentation.html')).catch(()=>null)){
@@ -31,6 +31,7 @@ const version=(await read(join(repo,'Directory.Build.props'))).match(/<Version>(
 await writeFile(join(work,'cydoc.config.json'),JSON.stringify({...config,version},null,2)+'\n');
 // Use the CLI in the locally packed/installed library, not repository-private imports.
 execFileSync(process.execPath,[join(packageRoot,'cli.mjs'),process.argv.includes('--check')?'check':'build',join(work,'cydoc.config.json')],{stdio:'inherit'});
+await writeFile(join(output,'DocAI.md'),await read(join(output,'DocAI.md'))+'\n'+await read(join(work,'internal/DocAI.md')));
 const {build}=await import('esbuild');
 // Public-API embedding adds application persistence/CSP, not a forked reader UI.
 await build({entryPoints:[join(work,'reader.mjs')],bundle:true,format:'iife',minify:true,target:'es2020',outfile:join(output,'DocData/viewer.js')});

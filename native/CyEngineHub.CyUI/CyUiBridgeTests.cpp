@@ -10,6 +10,9 @@
 #endif
 HUB_IMPORT int cyhub_ui_abi();
 HUB_IMPORT const char* cyhub_ui_imgui_version();
+HUB_IMPORT const char* cyhub_ui_revision();
+HUB_IMPORT const char* cyhub_ui_version();
+HUB_IMPORT int cyhub_ui_version_num();
 HUB_IMPORT void cyhub_ui_apply(const char*, int, float, const char*);
 HUB_IMPORT unsigned cyhub_ui_colour(int);
 HUB_IMPORT float cyhub_ui_dp(float);
@@ -21,6 +24,8 @@ HUB_IMPORT void cyhub_document_destroy(void*);
 int main() {
     if (cyhub_ui_abi() != 2) return 1;
     if (std::strcmp(cyhub_ui_imgui_version(), "1.92.1") != 0) return 2;
+    if (std::strcmp(cyhub_ui_version(), "1.3.0") != 0 || cyhub_ui_version_num() != 10300) return 9;
+    if (std::strcmp(cyhub_ui_revision(), "1e9ed1f5fb6981fb54644184766c44a3cb93691e") != 0) return 10;
     auto first = igCreateContext(nullptr);
     cyhub_ui_apply("mid-grey", 0, 1, "en");
     auto before = cyhub_ui_colour(0);

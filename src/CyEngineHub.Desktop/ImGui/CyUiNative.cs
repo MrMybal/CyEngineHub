@@ -13,7 +13,8 @@ internal static partial class CyUiNative
     private const string Library = "cimgui";
     internal static void VerifyAbi()
     {
-        if (Abi() != 2 || Marshal.PtrToStringUTF8(Revision()) != "6ef01cfcdb197f3a89d64618ce5ef8818c704728" ||
+        if (Abi() != 2 || Marshal.PtrToStringUTF8(Revision()) != "1e9ed1f5fb6981fb54644184766c44a3cb93691e" ||
+            Marshal.PtrToStringUTF8(Version()) != "1.3.0" || VersionNum() != 10300 ||
             Marshal.PtrToStringUTF8(ImGuiVersion()) != "1.92.1")
             throw new InvalidOperationException("CyUI/ImGui runtime does not match the application's pinned ABI. Rebuild the native dependency.");
     }
@@ -41,6 +42,8 @@ internal static partial class CyUiNative
 
     [LibraryImport(Library, EntryPoint = "cyhub_ui_abi", StringMarshalling = StringMarshalling.Utf8)] private static partial int Abi();
     [LibraryImport(Library, EntryPoint = "cyhub_ui_revision", StringMarshalling = StringMarshalling.Utf8)] private static partial nint Revision();
+    [LibraryImport(Library, EntryPoint = "cyhub_ui_version")] private static partial nint Version();
+    [LibraryImport(Library, EntryPoint = "cyhub_ui_version_num")] private static partial int VersionNum();
     [LibraryImport(Library, EntryPoint = "cyhub_ui_imgui_version", StringMarshalling = StringMarshalling.Utf8)] private static partial nint ImGuiVersion();
     [LibraryImport(Library, EntryPoint = "cyhub_ui_colour", StringMarshalling = StringMarshalling.Utf8)] private static partial uint ColourNative(int role);
     [LibraryImport(Library, EntryPoint = "cyhub_ui_dp", StringMarshalling = StringMarshalling.Utf8)] private static partial float DpNative(float value);

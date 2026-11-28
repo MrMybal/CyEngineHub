@@ -5,7 +5,10 @@ description: Set transfer limits, resume supported downloads and diagnose waitin
 section: Assets and libraries
 parent: library
 order: 12
-revision: 2
+revision: 3
+kind: guide
+previous: fab
+next: install
 ---
 # Downloads, resume and concurrency {#downloads-resume-and-concurrency}
 

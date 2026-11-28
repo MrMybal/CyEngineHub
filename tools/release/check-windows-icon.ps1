@@ -10,6 +10,11 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 public static class CyHubIconCheck {
+    private static string Hash(byte[] bytes) {
+        using (var sha = SHA256.Create()) {
+            return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+        }
+    }
     private delegate bool EnumName(IntPtr module, IntPtr type, IntPtr name, IntPtr arg);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     private static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
@@ -31,7 +36,7 @@ public static class CyHubIconCheck {
             int length = checked((int)BitConverter.ToUInt32(ico, 6+i*16+8));
             int offset = checked((int)BitConverter.ToUInt32(ico, 6+i*16+12));
             var frame = new byte[length]; Array.Copy(ico, offset, frame, 0, length);
-            expected.Add(Convert.ToHexString(SHA256.HashData(frame)));
+            expected.Add(Hash(frame));
         }
         if (count != 7 || expected.Count != 7) throw new InvalidDataException("Seven icon frames required.");
         // Data-file loading only: never execute the app or its entry point.
@@ -43,7 +48,7 @@ public static class CyHubIconCheck {
                 IntPtr resource = FindResource(m,n,t);
                 var bytes = new byte[checked((int)SizeofResource(m,resource))];
                 Marshal.Copy(LockResource(LoadResource(m,resource)), bytes,0,bytes.Length);
-                actual.Add(Convert.ToHexString(SHA256.HashData(bytes))); return true;
+                actual.Add(Hash(bytes)); return true;
             };
             if (!EnumResourceNames(module, new IntPtr(3), callback, IntPtr.Zero) || !expected.IsSubsetOf(actual))
                 throw new InvalidDataException("Executable does not embed all seven CyEngineHub icon frames.");

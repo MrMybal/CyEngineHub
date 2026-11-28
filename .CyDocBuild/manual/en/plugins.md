@@ -4,7 +4,10 @@ title: Engine and project plugins
 description: Inspect, install and rebuild engine or project plugins.
 section: Plugins and automation
 order: 16
-revision: 2
+revision: 3
+kind: guide
+previous: projects
+next: editor-plugin
 ---
 # Engine and project plugins {#engine-and-project-plugins}
 

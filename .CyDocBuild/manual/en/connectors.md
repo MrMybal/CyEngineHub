@@ -5,7 +5,10 @@ description: Download entitled files and register complete kits from marketplace
 section: Assets and libraries
 parent: library
 order: 11
-revision: 2
+revision: 3
+kind: guide
+previous: library
+next: downloads
 ---
 # Marketplace plugins and local imports {#marketplace-plugins-and-local-imports}
 
@@ -20,7 +23,7 @@ Built-in connectors include Cosmos, KitBash3D/Cargo, itch.io, BlenderKit/Blendki
 5. Inspect detected type and contents, edit local name/notes, then configure an installation script or create a derivative.
 
 ```diagram
-{"type":"flow","title":"Workflow steps","nodes":[{"id":"step-0","label":"Official site or existing complete local kit","x":20,"y":20,"width":504},{"id":"step-1","label":"Completed download / explicit local registration","x":20,"y":130,"width":504},{"id":"step-2","label":"Native local sheet and common JSON/package storage","x":20,"y":240,"width":504},{"id":"step-3","label":"Inspect actual content and select a converter if necessary","x":20,"y":350,"width":504},{"id":"step-4","label":"Review a target and confirm installation","x":20,"y":460,"width":504}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}]}
+{"type":"flow","title":"From an entitled download to a local installation","nodes":[{"id":"step-0","label":"Official site or existing complete local kit","x":20,"y":20,"width":504},{"id":"step-1","label":"Completed download / explicit local registration","x":20,"y":130,"width":504},{"id":"step-2","label":"Native local sheet and common JSON/package storage","x":20,"y":240,"width":504},{"id":"step-3","label":"Inspect actual content and select a converter if necessary","x":20,"y":350,"width":504},{"id":"step-4","label":"Review a target and confirm installation","x":20,"y":460,"width":504}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"Use the official site or register a complete local kit, then inspect its content before choosing a converter or installation method."}
 ```
 
 ## Service-specific limits {#service-specific-limits}

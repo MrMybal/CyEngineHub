@@ -82,12 +82,18 @@ struct HubHttpServer {
             return session.handle(request, context);
         };
         constexpr std::size_t request_limit = 1024 * 1024;
-        if (local_access_settings(profile).require_token) {
+        const bool requires_token = local_access_settings(profile).require_token;
+        LocalMcpEndpoint advertisement;
+        advertisement.name = "cyenginehub";
+        advertisement.version = version; // Matches MCP serverInfo.
+        advertisement.requires_token = [requires_token] { return requires_token; };
+        advertisement.handler = endpoint; // Only MCP on /mcp; /v1 retains its policy.
+        if (requires_token) {
             token = random_token();
-            http = std::make_unique<LocalHttpServer>(token, endpoint, 4, request_limit);
+            http = std::make_unique<LocalHttpServer>(token, endpoint, 4, request_limit, advertisement);
         } else {
             http = std::make_unique<LocalHttpServer>(LocalHttpServer::UnauthenticatedLoopback{},
-                endpoint, 4, request_limit);
+                endpoint, 4, request_limit, advertisement);
         }
     }
 };

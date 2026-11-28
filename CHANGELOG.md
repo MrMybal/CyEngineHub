@@ -1,0 +1,30 @@
+# Changelog
+
+## [2.0.0-alpha.48] - 2026-11-28
+<!-- cyinstaller: severity=recommended -->
+
+### Added
+- Complete managed Windows portable archives, with their own local updater and preserved Data folder after a move, update or rollback.
+- CyDoc 0.2.0 bilingual manual with guided reading paths, section search, tutorial outcomes and accessible enlarged diagrams.
+
+### Changed
+- Installation and application updates now use CyInstaller's explicit GitHub verification mode: HTTPS and SHA-256, without an Ed25519 release signature or a signing key.
+- Updated the CyInstaller engine to the published v0.1.0 build at 410d520 and retained the permanent application ID and existing profile paths.
+- Includes CyUI 1.3.0 and CyMCPSDK 0.7.5 integration improvements.
+
+### Fixed
+- MCP stdio replies no longer wait for stdin EOF; moved portable copies keep independent application instances.
+
+### Migration
+- Older Inno installations need the new offline setup in a separate empty folder. Existing portable users should extract the complete new portable archive separately and explicitly transfer their Data folder while both copies are closed.
+- An installation already configured for Ed25519 or root trust refuses a GitHub-only ordinary update. Use a trusted new setup or portable archive in a separate folder and preserve the original data and copy until verified.
+
+## [2.0.0-alpha.47] - 2026-11-26
+<!-- cyinstaller: severity=recommended -->
+
+### Added
+- Installation et mises à jour signées par CyInstaller, avec confirmation du démarrage et retour arrière.
+- Découverte MCP locale avec CyMCPSDK 0.7.5 (35d2d4f).
+
+### Changed
+- Les profils et les données CyEngineHub existants sont conservés.

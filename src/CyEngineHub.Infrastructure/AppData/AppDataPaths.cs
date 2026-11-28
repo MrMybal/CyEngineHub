@@ -10,8 +10,11 @@ public sealed record AppDataPaths(
         string? executableDirectory = null,
         string? localApplicationDataDirectory = null)
     {
-        var applicationDirectory = executableDirectory ?? AppContext.BaseDirectory;
-        var isPortable = File.Exists(Path.Combine(applicationDirectory, "portable.flag"));
+        var applicationDirectory = Path.GetFullPath(executableDirectory ?? AppContext.BaseDirectory);
+        // The engine creates this marker in a managed portable archive. A damaged
+        // portable receipt must never redirect this copy into the installed profile.
+        var isPortable = File.Exists(Path.Combine(applicationDirectory, "portable.flag")) ||
+            File.Exists(Path.Combine(applicationDirectory, "_cyinstall", "portable.json"));
         var localApplicationData = localApplicationDataDirectory ??
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var preferredRoot = isPortable
@@ -23,6 +26,11 @@ public sealed record AppDataPaths(
                 preferredRoot,
                 Path.Combine(localApplicationData, "CyUEHub"));
         var logs = Path.Combine(root, "Logs");
+        if (isPortable)
+        {
+            EnsureContainedPortableDirectory(applicationDirectory, root);
+            EnsureContainedPortableDirectory(applicationDirectory, logs);
+        }
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(logs);
         return new AppDataPaths(
@@ -30,6 +38,21 @@ public sealed record AppDataPaths(
             ResolveDatabasePath(root),
             logs,
             isPortable);
+    }
+
+    private static void EnsureContainedPortableDirectory(string applicationDirectory, string directory)
+    {
+        var root = Path.TrimEndingDirectorySeparator(applicationDirectory);
+        var path = Path.GetFullPath(directory);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!path.StartsWith(root + Path.DirectorySeparatorChar, comparison))
+            throw new IOException("Portable data must remain inside this application folder.");
+        for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
+        {
+            if ((File.Exists(current) || Directory.Exists(current)) && IsReparsePoint(current))
+                throw new IOException("Portable data cannot use symbolic links or junctions.");
+            if (current.Equals(root, comparison)) break;
+        }
     }
 
     private static string ResolveProfileRoot(string preferredRoot, string legacyRoot)

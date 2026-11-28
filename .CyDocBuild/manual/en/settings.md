@@ -4,7 +4,10 @@ title: Settings, appearance and connections
 description: Configure appearance, accounts, marketplaces and application preferences.
 section: Settings and maintenance
 order: 21
-revision: 2
+revision: 3
+kind: guide
+previous: welcome
+next: storage
 ---
 # Settings, appearance and connections {#settings-appearance-and-connections}
 

@@ -5,19 +5,22 @@ description: Select targets, variants, scripts and conflict options before insta
 section: Assets and libraries
 parent: library
 order: 13
-revision: 2
+revision: 3
+kind: guide
+previous: downloads
+next: conversion
 ---
 # Install a pack into projects {#install-a-pack-into-projects}
 
 Installation copies/imports content into a target. Downloading only stores a library package. Conversion can prepare a different representation before installation. Select the correct operation rather than treating them as synonyms.
 
+**Goal:** install one small trusted pack into a disposable project and verify it in the editor. Have a registered project, the matching engine, a usable local package or an entitled downloadable variant, and enough space for staging and the destination. Back up any existing project you intend to change.
+
 ## Review the installation window {#review-the-installation-window}
 
-1. Open the product/local sheet and choose Install/configure installation.
-2. Select one or more actual projects. Search and compatible-only filtering affect which targets are displayed; disable the filter to inspect others.
-3. Inspect all offered variants, their engine versions and platform. A compatibility warning should inform your decision, not be mistaken for an unavailable download.
-4. Choose the installation method/chain for each target and open Configure for its options. Confirm source engine, target engine, destination subfolder and conflict policy.
-5. Prefer the exact usable local package when present. Review any network transfer and optional derivative creation before confirming Install into targets.
+```steps
+{"items":[{"title":"Choose one target","body":"Open the product or local package sheet and choose Install/configure installation. For this first attempt, select one disposable project. Search and compatible-only filtering affect the target list.","result":"The selected target shows the expected project path and engine.","troubleshooting":"Disable compatible-only filtering to inspect hidden targets, then check their [engine association](doc:projects)."},{"title":"Match the package to the target","body":"Inspect the variant, engine version and platform. Prefer the exact usable local package when present. Read compatibility warnings before selecting a different variant.","result":"You know which local files or network download the operation will use.","troubleshooting":"If the pack would download again, compare its identity and path with [local reuse requirements](doc:downloads#local-reuse-and-restart-boundaries)."},{"title":"Review method and conflicts","body":"Choose the installation method or chain for the target. Open Configure and verify source/target engines, destination subfolder, conflict policy and any derivative option.","result":"The method matches the content type and the destination is deliberate. Review [conversion](doc:conversion) first if a bridge is required."},{"title":"Confirm and verify","body":"Choose Install into targets. Follow Actions until a terminal result, then open the project in the target editor and inspect the installed assets.","result":"The task completes and the editor loads the expected content and dependencies.","troubleshooting":"Use [Verify the result](doc:install#verify-the-result) and [Troubleshooting](doc:troubleshooting#common-symptoms) if the task waits, fails or the editor reports missing content."}]}
+```
 
 ## Scripts and explicit force {#scripts-and-explicit-force}
 

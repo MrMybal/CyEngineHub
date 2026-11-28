@@ -1,65 +1,24 @@
 namespace CyEngineHub.Updates;
 
-public sealed record ApplicationReleaseAsset(
-    string Name,
-    Uri DownloadUri,
-    long SizeBytes);
-
-public sealed record ApplicationRelease(
-    Version Version,
-    string TagName,
-    string Title,
-    string Notes,
-    Uri ReleaseUri,
-    DateTimeOffset? PublishedAt,
-    ApplicationReleaseAsset? Installer,
-    ApplicationReleaseAsset? Checksum,
-    string? ExpectedSha256)
-{
-    public bool CanInstall =>
-        Installer is not null &&
-        (!string.IsNullOrWhiteSpace(ExpectedSha256) || Checksum is not null);
-}
-
-public sealed record ApplicationUpdateProgress(
-    string Stage,
-    double Fraction,
-    long BytesProcessed,
-    long? TotalBytes);
-
-public sealed record VerifiedApplicationUpdate(
-    string InstallerPath,
-    string Sha256);
-
+public sealed record ApplicationRelease(string TagName, string Title, string Notes, Uri ReleaseUri,
+    DateTimeOffset? PublishedAt, bool CanInstall = true);
+public sealed record ApplicationUpdateCheck(ApplicationRelease? Release, string Status, bool Offline = false, bool Cached = false);
+public sealed record ApplicationUpdatePreferences(bool AutoCheck, bool IncludePrereleases);
 public interface IApplicationUpdateService
 {
-    Task<ApplicationRelease?> CheckForUpdateAsync(
-        string repository,
-        Version currentVersion,
-        CancellationToken cancellationToken = default);
-
-    Task<ApplicationRelease?> CheckForUpdateAsync(
-        string repository,
-        string currentVersion,
-        bool includePrereleases,
-        CancellationToken cancellationToken = default);
-
-    Task<VerifiedApplicationUpdate> DownloadAndVerifyAsync(
-        ApplicationRelease release,
-        string destinationDirectory,
-        IProgress<ApplicationUpdateProgress>? progress = null,
-        CancellationToken cancellationToken = default);
+    bool IsManaged { get; }
+    bool IsDevelopmentBuild { get; }
+    bool IsUpdateWindowOpen { get; }
+    string SourceRepository { get; }
+    Task<ApplicationUpdateCheck> CheckForUpdateAsync(bool automatic, CancellationToken cancellationToken = default);
+    Task<ApplicationUpdatePreferences> GetPreferencesAsync(CancellationToken cancellationToken = default);
+    Task SavePreferencesAsync(ApplicationUpdatePreferences preferences, CancellationToken cancellationToken = default);
+    Task OpenUpdateWindowAsync(CancellationToken cancellationToken = default);
+    Task<bool> StartupAsync(CancellationToken cancellationToken = default);
+    Task ConfirmStartupAsync(CancellationToken cancellationToken = default);
 }
-
 public sealed class ApplicationUpdateException : Exception
 {
-    public ApplicationUpdateException(string message)
-        : base(message)
-    {
-    }
-
-    public ApplicationUpdateException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
+    public ApplicationUpdateException(string message) : base(message) { }
+    public ApplicationUpdateException(string message, Exception innerException) : base(message, innerException) { }
 }

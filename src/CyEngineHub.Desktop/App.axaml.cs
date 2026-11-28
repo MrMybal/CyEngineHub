@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Diagnostics;
 using Avalonia;
@@ -56,7 +57,7 @@ public sealed partial class App : Application, IAsyncDisposable
     private HubTaskScheduler? _taskScheduler;
     private JsonLineAppLogger? _logger;
     private HttpClient? _fabHttpClient;
-    private HttpClient? _updateHttpClient;
+    private IApplicationUpdateService? _applicationUpdates;
     private DirectFabApiClient? _directFabClient;
     private QuixelMegascansApiClient? _quixelClient;
     private MainWindow? _mainWindow;
@@ -81,10 +82,9 @@ public sealed partial class App : Application, IAsyncDisposable
             {
                 Timeout = TimeSpan.FromMinutes(30),
             };
-            _updateHttpClient = new HttpClient
-            {
-                Timeout = TimeSpan.FromMinutes(30),
-            };
+            _applicationUpdates = new CyInstallerUpdateService(AppContext.BaseDirectory,
+                developmentBuild: typeof(App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                    .Any(value => value.Key == "CyInstallerDevelopmentBuild" && value.Value == "true"));
             var directEpicSessionStore = new WindowsCredentialFabSessionStore();
             _directFabClient = new DirectFabApiClient(
                 _fabHttpClient,
@@ -184,9 +184,8 @@ public sealed partial class App : Application, IAsyncDisposable
                 new UnrealSourceDownloadService(processRunner),
                 processRunner,
                 new PlatformLauncher(),
-                new GitHubReleaseUpdateService(_updateHttpClient),
+                _applicationUpdates,
                 appData);
-            viewModel.UpdateInstallerReady += OnUpdateInstallerReady;
             var launchArguments = Environment.GetCommandLineArgs();
             var recoveryArgument = Array.IndexOf(launchArguments, "--restore-download-queue");
             if (recoveryArgument >= 0 && recoveryArgument + 1 < launchArguments.Length)
@@ -209,7 +208,7 @@ public sealed partial class App : Application, IAsyncDisposable
                 _mainWindow.Opened += HideMainWindowAfterStartup;
             }
             desktop.Exit += OnDesktopExit;
-            _ = viewModel.InitializeAsync();
+            _ = InitializeApplicationAsync(viewModel);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -247,7 +246,8 @@ public sealed partial class App : Application, IAsyncDisposable
         else if (OperatingSystem.IsWindows())
         {
             eventArgs.Cancel = true;
-            _mainWindow?.Hide();
+            if (_mainWindow?.DataContext is MainWindowViewModel { IsCyInstallerWindowOpen: true }) RequestShutdown();
+            else _mainWindow?.Hide();
         }
     }
 
@@ -299,64 +299,19 @@ public sealed partial class App : Application, IAsyncDisposable
         finally { desktop.Shutdown(); }
     }
 
-    private void OnUpdateInstallerReady(object? sender, UpdateInstallerReadyEventArgs eventArgs)
+    private async Task InitializeApplicationAsync(MainWindowViewModel viewModel)
     {
-        if (!OperatingSystem.IsWindows())
+        if (_applicationUpdates is null) return;
+        var keepRunning = await new ApplicationUpdateLifecycle(_applicationUpdates).InitializeAsync(async () =>
         {
-            throw new PlatformNotSupportedException(
-                "L’installation automatique est actuellement disponible uniquement sous Windows.");
-        }
-
-        var sourceDirectory = Path.Combine(AppContext.BaseDirectory, "Updater");
-        var sourceExecutable = Path.Combine(sourceDirectory, "CyEngineHub.Updater.exe");
-        if (!File.Exists(sourceExecutable))
-        {
-            throw new FileNotFoundException(
-                "Le lanceur externe de mise à jour est absent de cette installation.",
-                sourceExecutable);
-        }
-
-        var stagingDirectory = Path.Combine(
-            Path.GetTempPath(),
-            "CyEngineHub",
-            "Updater",
-            Guid.NewGuid().ToString("N"));
-        CopyDirectory(sourceDirectory, stagingDirectory);
-        var stagedExecutable = Path.Combine(stagingDirectory, "CyEngineHub.Updater.exe");
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = stagedExecutable,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = stagingDirectory,
-        };
-        startInfo.ArgumentList.Add("--wait-pid");
-        startInfo.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        startInfo.ArgumentList.Add("--installer");
-        startInfo.ArgumentList.Add(Path.GetFullPath(eventArgs.InstallerPath));
-        using var updaterProcess = Process.Start(startInfo) ??
-            throw new InvalidOperationException("Impossible de démarrer le lanceur externe de mise à jour.");
-
-        RequestShutdown();
-    }
-
-    private static void CopyDirectory(string sourceDirectory, string destinationDirectory)
-    {
-        Directory.CreateDirectory(destinationDirectory);
-        foreach (var sourceFile in Directory.EnumerateFiles(sourceDirectory))
-        {
-            File.Copy(
-                sourceFile,
-                Path.Combine(destinationDirectory, Path.GetFileName(sourceFile)),
-                overwrite: true);
-        }
-
-        foreach (var childDirectory in Directory.EnumerateDirectories(sourceDirectory))
-        {
-            CopyDirectory(
-                childDirectory,
-                Path.Combine(destinationDirectory, Path.GetFileName(childDirectory)));
-        }
+            await viewModel.InitializeAsync().ConfigureAwait(true);
+            return viewModel.IsApplicationInitialized && !_isExplicitShutdown;
+        }, viewModel.ReportUpdateLifecycleError).ConfigureAwait(true);
+        if (!keepRunning) { RequestShutdown(); return; }
+        var args = Environment.GetCommandLineArgs();
+        var previous = Array.IndexOf(args, "--cy-updated-from");
+        if (viewModel.IsApplicationInitialized && previous >= 0 && previous + 1 < args.Length)
+            viewModel.NotifyApplicationUpdated(args[previous + 1]);
     }
 
     public ValueTask DisposeAsync() => new(_cleanup ??= CleanupAsync());
@@ -389,7 +344,6 @@ public sealed partial class App : Application, IAsyncDisposable
         {
             _directFabClient?.Dispose();
             _fabHttpClient?.Dispose();
-            _updateHttpClient?.Dispose();
             _logger?.Dispose();
         }
     }

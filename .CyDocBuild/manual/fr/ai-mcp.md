@@ -5,7 +5,10 @@ description: Connectez un client IA, examinez ses permissions et suivez les opé
 section: Plugins et automatisation
 parent: extensions-sdk
 order: 19
-sourceRevision: 5
+sourceRevision: 6
+kind: guide
+previous: extensions-sdk
+next:
 ---
 # IA, MCP et conversion assistée {#ai-mcp-and-assisted-conversion}
 

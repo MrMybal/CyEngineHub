@@ -1,6 +1,7 @@
 """Inspect rebuilt release files and ZIP contents; never print matched values.
 
-Inno installers must ALSO be unpacked and their payload inspected with --directory.
+Installers must ALSO be extracted in an isolated sandbox and their payload
+compared to the audited application archive. Inspect archives after extraction.
 Scanning only the compressed executable cannot validate its embedded payload.
 """
 import argparse

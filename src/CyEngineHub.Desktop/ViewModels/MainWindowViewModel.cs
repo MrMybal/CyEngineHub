@@ -144,7 +144,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly string _userExtensionsDirectory;
     private readonly string _installationScriptsDirectory;
     private readonly string _projectCreationScriptsDirectory;
-    private readonly string _applicationUpdateDirectory;
     private readonly string _rawLogPath;
     private readonly object _rawLogSync = new();
     private int _fabInstallationPreferenceSaveVersion;
@@ -725,7 +724,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _userExtensionsDirectory = Path.Combine(appData.RootDirectory, "Extensions");
         _installationScriptsDirectory = Path.Combine(appData.RootDirectory, "InstallationScripts");
         _projectCreationScriptsDirectory = Path.Combine(appData.RootDirectory, "ProjectCreationScripts");
-        _applicationUpdateDirectory = Path.Combine(appData.RootDirectory, "Updates");
         _rawLogPath = Path.Combine(appData.LogsDirectory, $"cyenginehub-raw-{DateTime.UtcNow:yyyy-MM-dd}.log");
         _libraryDownloadRoot = Path.Combine(appData.RootDirectory, "Library");
         _unrealVersionBridgeStorageRoot = Path.Combine(appData.RootDirectory, "VersionBridge", "Variants");
@@ -3865,10 +3863,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool CanInstallAvailableUpdate => AvailableUpdate?.CanInstall == true;
 
     public string AvailableUpdateInstallerStatus => CanInstallAvailableUpdate
-        ? "Installateur Windows et SHA-256 disponibles."
-        : "Installation automatique indisponible : la release doit fournir un .exe/.msi et son SHA-256.";
+        ? "CyInstaller vérifiera la signature et le contenu avant toute installation."
+        : "Aucun paquet compatible n’est disponible pour cette plateforme.";
 
-    public event EventHandler<UpdateInstallerReadyEventArgs>? UpdateInstallerReady;
+    public bool IsApplicationInitialized { get; private set; }
+    public bool IsCyInstallerWindowOpen => _applicationUpdateService?.IsUpdateWindowOpen == true;
+    public void ReportUpdateLifecycleError(Exception error) => UpdateStatus = "CyInstaller : " + error.Message;
+    public void NotifyApplicationUpdated(string previousVersion) => StatusMessage = $"CyEngineHub {ApplicationVersion} · mise à jour depuis {previousVersion}.";
 
     public string LibrarySearchQuery
     {
@@ -5021,6 +5022,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             await LoadAiSettingsAsync().ConfigureAwait(true);
             await LoadEditorBridgeAsync().ConfigureAwait(true);
             await RefreshCatalogAsync().ConfigureAwait(true);
+            IsApplicationInitialized = true;
             _ = RefreshMarketplacesOnStartupAsync();
         }
         catch (Exception exception)
@@ -5253,177 +5255,100 @@ public sealed partial class MainWindowViewModel : ObservableObject
             $"Lancement automatique Windows : {LaunchAtWindowsStartup}.");
     }
 
+    private const string CyInstallerPreferencesMigrated = "updates.cyinstaller.preferences.v1";
     private async Task LoadUpdateSettingsAsync()
     {
-        var savedRepository = (await _settings.GetAsync(UpdateRepositorySetting).ConfigureAwait(true))?.Trim();
-        UpdateRepository = string.IsNullOrWhiteSpace(savedRepository) ? OfficialUpdateRepository : savedRepository;
-        AutoCheckStableUpdates = ParseEnabledSetting(
-            await _settings.GetAsync(AutoCheckStableUpdatesSetting).ConfigureAwait(true));
-        var prereleases = await _settings.GetAsync(IncludePrereleaseUpdatesSetting).ConfigureAwait(true);
-        IncludePrereleaseUpdates = bool.TryParse(prereleases, out var enabled)
-            ? enabled : ApplicationVersion.Contains('-');
-        UpdateStatus = string.IsNullOrWhiteSpace(UpdateRepository)
-            ? "Aucun dépôt GitHub configuré. Le module reste inactif."
-            : AutoCheckStableUpdates
-                ? $"Vérification automatique active · {UpdateRepository}"
-                : $"Vérification manuelle · {UpdateRepository}";
+        UpdateRepository = _applicationUpdateService?.SourceRepository ?? OfficialUpdateRepository;
+        AutoCheckStableUpdates = ParseEnabledSetting(await _settings.GetAsync(AutoCheckStableUpdatesSetting).ConfigureAwait(true));
+        var savedChannel = await _settings.GetAsync(IncludePrereleaseUpdatesSetting).ConfigureAwait(true);
+        IncludePrereleaseUpdates = bool.TryParse(savedChannel, out var enabled) ? enabled : ApplicationVersion.Contains('-');
+        if (_applicationUpdateService?.IsManaged != true)
+        {
+            UpdateStatus = _applicationUpdateService?.IsDevelopmentBuild == true
+                ? "Build de développement · recherches automatiques désactivées."
+                : "Installation CyInstaller requise · utilisez le setup officiel dans un dossier vide distinct.";
+            return;
+        }
+        try
+        {
+            if (await _settings.GetAsync(CyInstallerPreferencesMigrated).ConfigureAwait(true) != "true")
+            {
+                await _applicationUpdateService.SavePreferencesAsync(new(AutoCheckStableUpdates, IncludePrereleaseUpdates)).ConfigureAwait(true);
+                await _settings.SetAsync(CyInstallerPreferencesMigrated, "true").ConfigureAwait(true);
+            }
+            var preferences = await _applicationUpdateService.GetPreferencesAsync().ConfigureAwait(true);
+            AutoCheckStableUpdates = preferences.AutoCheck;
+            IncludePrereleaseUpdates = preferences.IncludePrereleases;
+            UpdateStatus = "CyInstaller · " + (AutoCheckStableUpdates ? "recherche automatique" : "recherche manuelle") + " · " + UpdateRepository;
+        }
+        catch (Exception error) { ReportUpdateLifecycleError(error); AppendRawLog("WARN", "Updates/Config", error.Message); }
     }
-
     private async Task SaveUpdateSettingsAsync()
     {
-        UpdateRepository = UpdateRepository.Trim().TrimEnd('/');
-        await _settings.SetAsync(UpdateRepositorySetting, UpdateRepository).ConfigureAwait(true);
-        await _settings.SetAsync(
-            AutoCheckStableUpdatesSetting,
-            AutoCheckStableUpdates.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(true);
-        await _settings.SetAsync(IncludePrereleaseUpdatesSetting,
-            IncludePrereleaseUpdates.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(true);
-        UpdateStatus = string.IsNullOrWhiteSpace(UpdateRepository)
-            ? "Paramètres enregistrés · aucune recherche ne sera effectuée sans dépôt."
-            : "Paramètres de mise à jour enregistrés.";
+        if (_applicationUpdateService?.IsManaged != true) throw new ApplicationUpdateException(UpdateStatus);
+        await _applicationUpdateService.SavePreferencesAsync(new(AutoCheckStableUpdates, IncludePrereleaseUpdates)).ConfigureAwait(true);
+        await _settings.SetAsync(AutoCheckStableUpdatesSetting, AutoCheckStableUpdates.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(true);
+        await _settings.SetAsync(IncludePrereleaseUpdatesSetting, IncludePrereleaseUpdates.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(true);
+        await _settings.SetAsync(CyInstallerPreferencesMigrated, "true").ConfigureAwait(true);
+        UpdateStatus = "Préférences CyInstaller enregistrées.";
         StatusMessage = UpdateStatus;
-        AppendRawLog(
-            "INFO",
-            "Settings/Updates",
-            $"Dépôt : {(string.IsNullOrWhiteSpace(UpdateRepository) ? "non configuré" : UpdateRepository)} · " +
-            $"vérification automatique : {AutoCheckStableUpdates}.");
     }
-
     private async Task CheckForUpdatesOnStartupAsync()
     {
         if (_startupUpdateCheckStarted) return;
         _startupUpdateCheckStarted = true;
-        if (!AutoCheckStableUpdates || string.IsNullOrWhiteSpace(UpdateRepository)) return;
-        try
+        if (!AutoCheckStableUpdates || _applicationUpdateService?.IsManaged != true) return;
+        try { await CheckForUpdatesAsync(showUpToDateStatus: false).ConfigureAwait(true); }
+        catch (Exception error)
         {
-            await CheckForUpdatesAsync(showUpToDateStatus: false).ConfigureAwait(true);
-        }
-        catch (Exception exception)
-        {
-            // Offline/rate-limited startup is not a blocking application error.
-            UpdateStatus = $"Recherche de mise à jour impossible : {exception.Message} Réessayez depuis les paramètres.";
+            UpdateStatus = $"Recherche de mise à jour impossible : {error.Message} Réessayez depuis les paramètres.";
             AppendRawLog("WARN", "Updates/Startup", UpdateStatus);
         }
     }
-
     private async Task CheckForUpdatesAsync(bool showUpToDateStatus)
     {
-        if (string.IsNullOrWhiteSpace(UpdateRepository))
-        {
-            AvailableUpdate = null;
-            IsUpdateAvailablePopupVisible = false;
-            UpdateStatus = "Mises à jour désactivées : configurez le dépôt GitHub dans Paramètres → Avancé → Mises à jour.";
-            if (showUpToDateStatus) StatusMessage = UpdateStatus;
-            return;
-        }
-
         if (IsUpdateCheckActive || IsUpdateDownloadActive) return;
         IsUpdateCheckActive = true;
         IsUpdateCheckFailed = false;
-        UpdateStatus = IncludePrereleaseUpdates ? "Recherche des releases, Alpha/Bêta incluses…" : "Recherche de la dernière release stable…";
+        UpdateStatus = "Recherche par CyInstaller…";
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
-            var release = await _applicationUpdateService.CheckForUpdateAsync(
-                UpdateRepository,
-                ApplicationVersion,
-                IncludePrereleaseUpdates,
-                timeout.Token).ConfigureAwait(true);
-            HasCheckedForUpdates = true;
-            if (release is null)
-            {
-                AvailableUpdate = null;
-                IsUpdateAvailablePopupVisible = false;
-                UpdateStatus = $"CyEngineHub {ApplicationVersion} est à jour.";
-                if (showUpToDateStatus) StatusMessage = UpdateStatus;
-                return;
-            }
-
-            AvailableUpdate = release;
-            UpdateStatus = $"Nouvelle version disponible : {release.TagName}.";
-            StatusMessage = UpdateStatus;
-            IsUpdateAvailablePopupVisible = true;
-            AppendRawLog(
-                "INFO",
-                "Updates",
-                $"Release disponible : {release.TagName} · installation automatique : {release.CanInstall}.");
-        }
-        catch (OperationCanceledException exception) when (timeout.IsCancellationRequested)
-        {
-            IsUpdateCheckFailed = true;
-            throw new ApplicationUpdateException("Le serveur de mises à jour n’a pas répondu dans les 30 secondes.", exception);
+            if (_applicationUpdateService is null) throw new ApplicationUpdateException("CyInstaller n’est pas disponible dans cette session.");
+            var result = await _applicationUpdateService.CheckForUpdateAsync(!showUpToDateStatus, timeout.Token).ConfigureAwait(true);
+            AvailableUpdate = result.Release;
+            HasCheckedForUpdates = !result.Offline && !result.Cached && result.Status == "up_to_date";
+            IsUpdateAvailablePopupVisible = result.Release is not null;
+            UpdateStatus = result.Release is { } release ? $"Nouvelle version disponible : {release.TagName}."
+                : HasCheckedForUpdates ? $"CyEngineHub {ApplicationVersion} est à jour." : "CyInstaller · " + result.Status;
+            if (result.Offline) UpdateStatus += " · hors ligne, résultat en cache";
+            else if (result.Cached) UpdateStatus += " · résultat en cache";
+            if (showUpToDateStatus || result.Release is not null) StatusMessage = UpdateStatus;
         }
         catch
         {
-            IsUpdateCheckFailed = true;
+            IsUpdateCheckFailed = true; HasCheckedForUpdates = false;
+            AvailableUpdate = null; IsUpdateAvailablePopupVisible = false;
             throw;
         }
-        finally
-        {
-            IsUpdateCheckActive = false;
-        }
+        finally { IsUpdateCheckActive = false; }
     }
-
     private async Task OpenAvailableUpdateReleaseAsync()
     {
-        if (AvailableUpdate is null) return;
-        await _platformLauncher.OpenUriAsync(AvailableUpdate.ReleaseUri).ConfigureAwait(true);
+        if (AvailableUpdate is { } release) await _platformLauncher.OpenUriAsync(release.ReleaseUri).ConfigureAwait(true);
     }
-
     private async Task DownloadAndInstallUpdateAsync()
     {
-        var release = AvailableUpdate ??
-            throw new InvalidOperationException("Aucune mise à jour n’est sélectionnée.");
-        if (!release.CanInstall)
-        {
-            throw new ApplicationUpdateException(AvailableUpdateInstallerStatus);
-        }
-
+        if (_applicationUpdateService is null) throw new ApplicationUpdateException("CyInstaller indisponible.");
+        if (!CanInstallAvailableUpdate) throw new ApplicationUpdateException(AvailableUpdateInstallerStatus);
         IsUpdateAvailablePopupVisible = false;
-        IsUpdateDownloadProgressVisible = true;
         IsUpdateDownloadActive = true;
-        UpdateProgressPercent = 0;
-        UpdateProgressStatus = "Préparation du téléchargement…";
-        UpdateProgressDetails = release.Installer?.Name ?? release.TagName;
-        try
-        {
-            var progress = new Progress<ApplicationUpdateProgress>(item =>
-            {
-                UpdateProgressPercent = Math.Clamp(item.Fraction * 100, 0, 100);
-                UpdateProgressStatus = item.Stage;
-                UpdateProgressDetails = item.TotalBytes is > 0
-                    ? $"{FormatBytes(item.BytesProcessed)} / {FormatBytes(item.TotalBytes.Value)}"
-                    : FormatBytes(item.BytesProcessed);
-            });
-            var result = await _applicationUpdateService.DownloadAndVerifyAsync(
-                release,
-                _applicationUpdateDirectory,
-                progress).ConfigureAwait(true);
-            UpdateProgressPercent = 100;
-            UpdateProgressStatus = "Vérification terminée · fermeture de CyEngineHub…";
-            UpdateProgressDetails = $"SHA-256 : {result.Sha256}";
-            AppendRawLog(
-                "INFO",
-                "Updates",
-                $"Installateur vérifié : {result.InstallerPath} · SHA-256 {result.Sha256}.");
-            UpdateInstallerReady?.Invoke(this, new UpdateInstallerReadyEventArgs(result.InstallerPath));
-        }
-        catch
-        {
-            IsUpdateDownloadProgressVisible = false;
-            IsUpdateAvailablePopupVisible = true;
-            throw;
-        }
-        finally
-        {
-            IsUpdateDownloadActive = false;
-        }
+        UpdateStatus = "Fenêtre CyInstaller ouverte · vous pouvez choisir Plus tard pour continuer.";
+        try { await _applicationUpdateService.OpenUpdateWindowAsync().ConfigureAwait(true); }
+        finally { IsUpdateDownloadActive = false; }
     }
-
     private void ShowUpdateError(Exception exception)
     {
-        IsUpdateCheckActive = false;
-        IsUpdateDownloadActive = false;
         UpdateStatus = $"Mise à jour impossible : {exception.Message}";
         ShowError(exception);
     }

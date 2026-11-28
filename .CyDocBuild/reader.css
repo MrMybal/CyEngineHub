@@ -6,7 +6,9 @@
 .side-nav { overflow-x: hidden; }
 .nav-group a { min-width: 0; max-width: 100%; }
 .nav-group a > span { min-width: 0; overflow-wrap: anywhere; }
-.article-header > p { display: none; }
 .prose > h1:first-child, .prose > blockquote:first-child + h1 { display: none; }
-.diagram svg text { font-size: 16px; }
+@media (max-width: 540px) {
+  .prose table { display: block; max-width: 100%; overflow-x: auto; }
+  .prose th, .prose td { min-width: 150px; word-break: normal; overflow-wrap: break-word; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }

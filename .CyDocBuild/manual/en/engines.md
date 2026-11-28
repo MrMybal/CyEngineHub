@@ -4,7 +4,10 @@ title: Engines and associations
 description: Identify engine installations, rename labels and manage associations.
 section: Engines and projects
 order: 2
-revision: 2
+revision: 3
+kind: guide
+previous: navigation
+next: projects#required-choices
 ---
 # Engines and associations {#engines-and-associations}
 

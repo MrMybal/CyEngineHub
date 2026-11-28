@@ -4,7 +4,10 @@ title: Asset library and local packages
 description: Browse assets, inspect exact variants and understand local packages.
 section: Assets and libraries
 order: 8
-revision: 2
+revision: 3
+kind: guide
+previous: builds
+next: fab#sign-in
 ---
 # Asset library and local packages {#asset-library-and-local-packages}
 

@@ -5,7 +5,10 @@ description: Retrouvez les catalogues et les fiches, et comprenez les états des
 section: Bien démarrer
 parent: welcome
 order: 1
-sourceRevision: 2
+sourceRevision: 3
+kind: guide
+previous: welcome
+next: engines
 ---
 # Navigation et états des tâches {#navigation-and-task-states}
 
