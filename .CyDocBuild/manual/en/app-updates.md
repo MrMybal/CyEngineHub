@@ -5,7 +5,7 @@ description: Install and update the hub with CyInstaller.
 section: Settings and maintenance
 parent: settings
 order: 22
-revision: 5
+revision: 6
 kind: guide
 previous: storage
 next: troubleshooting
@@ -25,6 +25,16 @@ Save work and finish important tasks. Once accepted, the engine requests an orde
 ```diagram
 {"type":"flow","title":"CyInstaller application update","nodes":[{"id":"step-0","label":"CyInstaller checks the selected release channel","x":20,"y":20,"width":560},{"id":"step-1","label":"Open CyInstaller and accept the proposed update","x":20,"y":130,"width":560},{"id":"step-2","label":"The engine checks SHA-256 and downloads the payload","x":20,"y":240,"width":560},{"id":"step-3","label":"The hub exits normally; the engine applies the update","x":20,"y":350,"width":560},{"id":"step-4","label":"Relaunch and healthy confirmation, or rollback suggestion","x":20,"y":460,"width":560}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"Accept in CyInstaller, let the hub close normally, then verify the relaunched installation. Engine patches use a separate workflow."}
 ```
+
+## Retry after rollback {#retry-after-rollback}
+
+After rollback, CyInstaller automatically skips the version you left. A `skipped` status means it is deliberately excluded from proposals. To retry it, explicitly clear the skipped versions. This advanced command clears the whole list for the selected copy; run it in that application's directory using Windows PowerShell:
+
+```powershell
+.\_cyinstall\cyinstall.exe --% config set skipped_versions "" --app mrmybal.cyenginehub
+```
+
+Then run **Check now** again.
 
 ## First installation or repair {#missing-proposal-or-unavailable-installation}
 

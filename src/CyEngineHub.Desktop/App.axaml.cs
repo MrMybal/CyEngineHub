@@ -57,12 +57,13 @@ public sealed partial class App : Application, IAsyncDisposable
     private HubTaskScheduler? _taskScheduler;
     private JsonLineAppLogger? _logger;
     private HttpClient? _fabHttpClient;
-    private IApplicationUpdateService? _applicationUpdates;
+    private CyInstallerUpdateService? _applicationUpdates;
     private DirectFabApiClient? _directFabClient;
     private QuixelMegascansApiClient? _quixelClient;
     private MainWindow? _mainWindow;
     private bool _isExplicitShutdown;
     private Task? _cleanup;
+    private WindowsUpdateCloseFilter? _updateCloseFilter;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -198,6 +199,11 @@ public sealed partial class App : Application, IAsyncDisposable
                 DataContext = viewModel,
             };
             _mainWindow.Closing += OnMainWindowClosing;
+            if (OperatingSystem.IsWindows())
+                _updateCloseFilter = new WindowsUpdateCloseFilter(
+                    () => _isExplicitShutdown || _applicationUpdates?.IsUpdateWindowOpen == true,
+                    () => _mainWindow.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
+            desktop.Exit += (_, _) => { if (OperatingSystem.IsWindows()) _updateCloseFilter?.Dispose(); };
             desktop.MainWindow = _mainWindow;
             ConfigureTrayIcon(viewModel);
             Program.InstanceHost?.SetActivationHandler(ShowMainWindow);
@@ -288,13 +294,13 @@ public sealed partial class App : Application, IAsyncDisposable
         if (_isExplicitShutdown || ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
         _isExplicitShutdown = true;
         if (_mainWindow is not null) _mainWindow.IsEnabled = false;
-        _ = ShutdownAfterCleanupAsync(desktop);
+        // Native WM_CLOSE callbacks can run with a non-dispatching context.
+        // Queue cleanup explicitly on Avalonia after the closing callback returns.
+        Dispatcher.UIThread.Post(() => _ = ShutdownAfterCleanupAsync(desktop));
     }
 
     private async Task ShutdownAfterCleanupAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        // Leave any window-closing callback before asking the lifetime to close windows.
-        await Task.Yield();
         try { await DisposeAsync().ConfigureAwait(true); }
         finally { desktop.Shutdown(); }
     }

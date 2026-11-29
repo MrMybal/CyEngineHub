@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.0-alpha.48] - 2026-11-28
+## [2.0.0-alpha.48] - 2026-11-29
 <!-- cyinstaller: severity=recommended -->
 
 ### Added
@@ -13,6 +13,8 @@
 - Includes CyUI 1.3.0 and CyMCPSDK 0.7.5 integration improvements.
 
 ### Fixed
+- Windows update sessions follow CyInstaller's verified GUI relay, keeping normal shutdown active after its launcher exits.
+- Preserve Avalonia's hidden dispatcher windows during updater close so pending settings and service cleanup finish normally.
 - MCP stdio replies no longer wait for stdin EOF; moved portable copies keep independent application instances.
 
 ### Migration

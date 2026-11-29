@@ -6,6 +6,7 @@
   <ItemGroup><Compile Remove="GitHubReleaseUpdateServiceTests.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/CyEngineHub.Updates/CyEngineHub.Updates.csproj" />
+    <ProjectReference Include="../../tools/qa/CyInstallerRelayProbe/CyInstallerRelayProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -15,4 +16,8 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
+  <Target Name="CopyRelayProbe" AfterTargets="Build">
+    <ItemGroup><RelayProbeFiles Include="../../tools/qa/CyInstallerRelayProbe/bin/$(Configuration)/net8.0/*" /></ItemGroup>
+    <Copy SourceFiles="@(RelayProbeFiles)" DestinationFolder="$(OutDir)RelayProbe" />
+  </Target>
 </Project>

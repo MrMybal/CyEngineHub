@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace CyEngineHub.Updates;
@@ -31,11 +32,41 @@ public sealed class CyInstallerProcessRunner : ICyInstallerProcessRunner
     public async Task<CyInstallerProcessResult> RunAsync(string executable, string workingDirectory,
         IReadOnlyList<string> arguments, bool graphical, CancellationToken cancellationToken)
     {
+        byte[]? guiHash = null;
+        if (graphical && OperatingSystem.IsWindows())
+        {
+            using var file = File.OpenRead(executable);
+            guiHash = SHA256.HashData(file);
+        }
         using var process = Process.Start(StartInfo(executable, workingDirectory, arguments, graphical))
             ?? throw new ApplicationUpdateException("Impossible de lancer CyInstaller.");
+        var startedUtc = guiHash is null ? default : process.StartTime.ToUniversalTime();
         var output = graphical ? Task.FromResult("") : process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errors = graphical ? Task.FromResult("") : process.StandardError.ReadToEndAsync(cancellationToken);
-        try { await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false); }
+        var exitCode = 0;
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            exitCode = process.ExitCode;
+            if (graphical) Trace.WriteLine(FormattableString.Invariant($"CyInstaller GUI launcher {process.Id} exited {exitCode}."));
+            if (guiHash is not null && exitCode == 0 && OperatingSystem.IsWindows())
+            {
+                // The relay is created before its launcher exits, but its module
+                // may need a few milliseconds to become queryable by Windows.
+                for (var attempt = 0; attempt < 20; attempt++)
+                {
+                    using var relay = WindowsUiRelay.Find(process.Id, Path.GetFileName(executable), startedUtc, guiHash);
+                    if (relay is not null)
+                    {
+                        Trace.WriteLine(FormattableString.Invariant($"Following verified CyInstaller GUI relay {relay.Id}."));
+                        await relay.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                        exitCode = relay.ExitCode;
+                        break;
+                    }
+                    await Task.Delay(25, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
         catch (OperationCanceledException)
         {
             // Only check/config/startup/confirm run here, never payload replacement.
@@ -48,6 +79,6 @@ public sealed class CyInstallerProcessRunner : ICyInstallerProcessRunner
             }
             throw;
         }
-        return new(process.ExitCode, await output.ConfigureAwait(false), await errors.ConfigureAwait(false));
+        return new(exitCode, await output.ConfigureAwait(false), await errors.ConfigureAwait(false));
     }
 }

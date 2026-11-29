@@ -5,7 +5,7 @@ description: Installer et mettre à jour le hub avec CyInstaller.
 section: Réglages et maintenance
 parent: settings
 order: 22
-sourceRevision: 5
+sourceRevision: 6
 kind: guide
 previous: storage
 next: troubleshooting
@@ -25,6 +25,16 @@ Enregistrez votre travail et terminez les tâches importantes. Après acceptatio
 ```diagram
 {"type":"flow","title":"Mise à jour de l’application avec CyInstaller","nodes":[{"id":"step-0","label":"CyInstaller recherche la release du canal choisi","x":20,"y":20,"width":560},{"id":"step-1","label":"Choisir Ouvrir CyInstaller puis accepter","x":20,"y":130,"width":560},{"id":"step-2","label":"Le moteur contrôle SHA-256 et télécharge le payload","x":20,"y":240,"width":560},{"id":"step-3","label":"Le hub ferme normalement ; le moteur applique la mise à jour","x":20,"y":350,"width":560},{"id":"step-4","label":"Relance et confirmation saine, ou proposition de retour arrière","x":20,"y":460,"width":560}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"Acceptez dans CyInstaller, laissez le hub se fermer normalement puis vérifiez l’installation relancée. Les patchs moteur suivent un autre parcours."}
 ```
+
+## Réessayer après un retour arrière {#retry-after-rollback}
+
+Après un retour arrière, CyInstaller ignore automatiquement la version abandonnée. Le statut `skipped` signifie qu'elle est volontairement exclue des propositions. Pour la réessayer, réinitialisez explicitement les versions ignorées. Cette commande avancée efface toute la liste pour la copie sélectionnée ; exécutez-la depuis le dossier de cette application dans Windows PowerShell :
+
+```powershell
+.\_cyinstall\cyinstall.exe --% config set skipped_versions "" --app mrmybal.cyenginehub
+```
+
+Relancez ensuite **Vérifier maintenant**.
 
 ## Première installation ou réparation {#missing-proposal-or-unavailable-installation}
 

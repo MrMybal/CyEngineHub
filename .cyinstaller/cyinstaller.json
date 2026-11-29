@@ -100,11 +100,7 @@
   "processes": {
     "close_strategy": "graceful",
     "graceful_timeout_s": 60,
-    "extra_names": [
-      "CyEngineHub.Mcp.exe",
-      "CyEngineHub.AssetBridge.Tool.exe",
-      "CyEngineHub.VersionBridge.Tool.exe"
-    ]
+    "extra_names": []
   },
   "$schema": "https://raw.githubusercontent.com/MrMybal/CyInstaller/main/schema/cyinstaller.schema.json",
   "platforms": {

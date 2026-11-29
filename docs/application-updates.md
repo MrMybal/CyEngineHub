@@ -8,6 +8,8 @@ La recherche automatique utilise `check --auto`, en arrière-plan. La demande ma
 
 **Ouvrir CyInstaller** lance la fenêtre installée avec `update ui --wait-pid <PID> --relaunch`. **Plus tard** laisse le hub utilisable. Après acceptation, CyInstaller demande sa fermeture normale ; le hub ferme ses services, enregistre les réglages et termine ses tâches avant de quitter. Le moteur attend la fin du processus puis applique et relance avec `--cy-updated-from`.
 
+Sous Windows, l’interface CyInstaller se relaie depuis un dossier temporaire pour pouvoir remplacer son moteur installé. Le runner suit le processus enfant direct, de même nom et d’empreinte identique : la fin du lanceur ne désactive donc pas prématurément la fermeture pour mise à jour. Les autres copies ne sont pas sélectionnées. Après un retour arrière, la version abandonnée est ignorée automatiquement ; le manuel décrit comment la réautoriser explicitement.
+
 Au démarrage, `startup` précède l’initialisation des données. Un code 103 ouvre le relais de retour arrière puis ferme normalement le hub. `confirm` est appelé seulement après initialisation réussie. Une installation absente ou endommagée propose setup/réparation et conserve l’accès au hub ; elle ne fabrique aucun reçu.
 
 ## Première migration depuis Inno ou une copie portable
@@ -48,5 +50,7 @@ Publiez l’ensemble des assets dans une release du dépôt de distribution `MrM
 La seule cible distribuée de CyEngineHub reste Windows 10/11 x64 : une cible Linux du moteur CyInstaller ne crée pas une édition Linux de l’application. Avant push/tag/publication, examiner les déclencheurs, employer `[skip ci]` et désactiver temporairement les seuls workflows concernés si nécessaire, puis restaurer leur état initial. Tout est compilé et testé localement.
 
 ## Validation
+
+Sous Windows, le hub protège ses fenêtres techniques cachées contre le `WM_CLOSE` global du moteur 0.1.0 pendant une mise à jour. La fenêtre principale reçoit toujours sa fermeture normale ; les réglages et les services sont nettoyés avant l’arrêt. Le filtre reste dans le thread UI du hub et ne contrôle aucune autre application. La détection des processus du manifeste est limitée au dossier de cette copie, sans noms globaux qui pourraient fermer les outils d’une autre installation.
 
 `dotnet test tests/CyEngineHub.Updates.Tests -c Release` contrôle le protocole, les erreurs, les chemins installés, le relais 103, la concurrence et la confirmation saine. Le scénario `UsabilitySmoke --app-updates-only` couvre les commandes réelles de l’interface et la conservation des préférences. Les essais d’installation/mise à jour doivent utiliser `CYI_SANDBOX` et une source locale de releases, sans toucher aux installations personnelles. Le passage en production exige la publication effective d’une première release gérée puis d’une suivante, et la validation du canal en ligne.

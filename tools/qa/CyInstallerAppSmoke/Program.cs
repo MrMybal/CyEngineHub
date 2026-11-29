@@ -2,6 +2,8 @@
 // portable copy. It invokes the application's actual update commands; the real
 // CyInstaller UI drives its own hidden capture mode, without desktop input.
 using System.Reflection;
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -22,6 +24,8 @@ internal static class Program
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "_cyinstall", "portable.json")))
             throw new InvalidOperationException("Run only inside an isolated managed portable test copy.");
         Directory.CreateDirectory(Output);
+        Trace.Listeners.Add(new TextWriterTraceListener(Path.Combine(Output, "process-trace.log")));
+        Trace.AutoFlush = true;
         DispatcherTimer.RunOnce(() => _ = Exercise(), TimeSpan.FromMilliseconds(200));
         return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
             .StartWithClassicDesktopLifetime(["--background"]);
@@ -44,7 +48,15 @@ internal static class Program
             if (!service.IsManaged) throw new InvalidOperationException("Actual app rejected its portable receipt.");
             typeof(CyInstallerUpdateService).GetField("_runner", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(service, new CapturingRunner());
-            File.WriteAllText(Path.Combine(Output, "started.json"), JsonSerializer.Serialize(new { vm.ApplicationVersion, managed = service.IsManaged }));
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime active && active.MainWindow is { } window)
+                window.Closing += (_, e) => File.AppendAllText(Path.Combine(Output, "closing.jsonl"), JsonSerializer.Serialize(new {
+                    reason = e.CloseReason.ToString(), e.Cancel, windowOpen = service.IsUpdateWindowOpen,
+                    cleanup = (typeof(App).GetField("_cleanup", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Application.Current) as Task)?.Status.ToString()
+                }) + "\n");
+            File.WriteAllText(Path.Combine(Output, "started.json"), JsonSerializer.Serialize(new {
+                vm.ApplicationVersion, managed = service.IsManaged,
+                runnerHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(CyInstallerProcessRunner).Assembly.Location)))
+            }));
             vm.CheckForUpdatesCommand.Execute(null);
             for (var i = 0; i < 600 && (vm.IsUpdateCheckActive || vm.AvailableUpdate is null); i++) await Task.Delay(100);
             if (vm.AvailableUpdate is null) throw new InvalidOperationException("Actual Check now command did not find the test release: " + vm.UpdateStatus);
@@ -64,11 +76,13 @@ internal static class Program
     private sealed class CapturingRunner : ICyInstallerProcessRunner
     {
         private readonly CyInstallerProcessRunner _inner = new();
-        public Task<CyInstallerProcessResult> RunAsync(string executable, string directory, IReadOnlyList<string> arguments, bool graphical, CancellationToken token)
+        public async Task<CyInstallerProcessResult> RunAsync(string executable, string directory, IReadOnlyList<string> arguments, bool graphical, CancellationToken token)
         {
             var args = graphical ? arguments.Concat(["--capture-dir", Path.Combine(Output, "updater-pages")]).ToArray() : arguments;
             File.AppendAllText(Path.Combine(Output, "engine-calls.jsonl"), JsonSerializer.Serialize(new { executable = Path.GetFileName(executable), args }) + "\n");
-            return _inner.RunAsync(executable, directory, args, graphical, token);
+            var result = await _inner.RunAsync(executable, directory, args, graphical, token);
+            File.AppendAllText(Path.Combine(Output, "engine-results.jsonl"), JsonSerializer.Serialize(new { graphical, result.ExitCode }) + "\n");
+            return result;
         }
         public void StartDetached(string executable, string directory, IReadOnlyList<string> arguments) => _inner.StartDetached(executable, directory, arguments);
     }

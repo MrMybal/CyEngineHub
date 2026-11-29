@@ -1,5 +1,6 @@
 """Exercise actual CyEngineHub packages with CyInstaller's isolated local-release backend."""
 import argparse
+from contextlib import closing
 import ctypes
 import hashlib
 import json
@@ -8,6 +9,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import time
 import zipfile
 
@@ -22,10 +24,12 @@ parser.add_argument('--legacy', type=Path, help='Previously built Ed25519 releas
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[2]
 work = args.work.resolve()
-if repo / 'artifacts' not in work.parents or (work.exists() and not args.resume) or (args.resume and not work.exists()):
-    raise SystemExit('Use a new work directory under repository artifacts.')
-minimum_free = (1536 * 1024**2) if args.resume else (3 * 1024**3)
-if shutil.disk_usage(repo).free < minimum_free:
+temporary_root = (Path(tempfile.gettempdir()) / 'CyEngineHub-release-qa').resolve()
+temporary_work = temporary_root in work.parents
+if (repo / 'artifacts' not in work.parents and not temporary_work) or (work.exists() and not args.resume) or (args.resume and not work.exists()):
+    raise SystemExit('Use a new work directory under repository artifacts or the dedicated temporary CyEngineHub-release-qa directory.')
+minimum_free = (1536 * 1024**2) if args.resume else (6 * 1024**3)
+if shutil.disk_usage(temporary_root.parent if temporary_work else repo).free < minimum_free:
     raise SystemExit('Insufficient free disk space for the complete acceptance test; free generated artifacts first.')
 work.mkdir(parents=True, exist_ok=args.resume)
 sandbox = work / 'sandbox'
@@ -132,7 +136,7 @@ if not args.resume:
     # Representative application preferences and user files, never included in the payload.
     (install / 'portable.flag').write_text('')
     data = install / 'Data'; data.mkdir()
-    with sqlite3.connect(data / 'cyenginehub.db') as db:
+    with closing(sqlite3.connect(data / 'cyenginehub.db')) as db, db:
         db.execute('CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)')
         db.executemany('INSERT INTO settings VALUES (?,?)', [('qa.preserved', 'CyInstaller migration sentinel'), ('updates.autoCheckStable.v1', 'False'), ('ai.mcp.options.v1', '{"AccessProfile":"protected","LocalPort":0}')])
     project = sandbox / 'PersonalProjects/Keep/Keep.uproject'; project.parent.mkdir(parents=True)
@@ -174,7 +178,7 @@ if not args.resume:
         while time.monotonic() < deadline and any(p.exists() for p in state_files): time.sleep(0.2)
         check(not any(p.exists() for p in state_files), 'actual desktop confirms startup after loading its data')
     finally: stop_test_processes()
-    with sqlite3.connect(data / 'cyenginehub.db') as db:
+    with closing(sqlite3.connect(data / 'cyenginehub.db')) as db, db:
         check(db.execute("SELECT value FROM settings WHERE key='qa.preserved'").fetchone()[0] == 'CyInstaller migration sentinel', 'application SQLite preferences survive the update')
         check('protected' in db.execute("SELECT value FROM settings WHERE key='ai.mcp.options.v1'").fetchone()[0], 'explicit MCP Protected profile survives the update')
 data = install / 'Data'
@@ -196,7 +200,7 @@ if args.app_host:
     for directory in (portable_a, portable_b):
         with zipfile.ZipFile(archive) as source: source.extractall(directory)
         portable_data = directory / 'Data'; portable_data.mkdir(exist_ok=True)
-        with sqlite3.connect(portable_data / 'cyenginehub.db') as db:
+        with closing(sqlite3.connect(portable_data / 'cyenginehub.db')) as db, db:
             db.execute('CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)')
             db.executemany('INSERT INTO settings VALUES (?,?)', [
                 ('qa.preserved', directory.name), ('updates.autoCheckStable.v1', 'False'),
@@ -228,20 +232,31 @@ if args.app_host:
     shutil.move(portable_a, moved_again); portable_a = moved_again
     portable_cli(portable_a, 'rollback')
     check(portable_receipt(portable_a)['version'] == first, 'portable rollback works after a second folder move')
-    with sqlite3.connect(portable_a / 'Data/cyenginehub.db') as db:
+    with closing(sqlite3.connect(portable_a / 'Data/cyenginehub.db')) as db, db:
         check(db.execute("SELECT value FROM settings WHERE key='qa.preserved'").fetchone()[0] == 'portable-A', 'portable Data survives update, move and rollback')
     check(digest(portable_b / '_cyinstall/state/receipt.json') == other_before, 'other portable copy is unchanged')
     check({str(p.relative_to(sandbox)): digest(p) for p in sandbox.rglob('receipt.json')} == installed_before, 'portable updates do not change installed application receipts')
+    _, skipped = portable_cli(portable_a, 'check')
+    check(skipped['status'] == 'skipped', 'rollback prevents an automatic proposal of the abandoned version')
+    portable_cli(portable_a, 'config', 'set', 'skipped_versions', '')
     # Invoke actual commands on the real desktop, with the engine's hidden UI
     # autopilot rather than mouse/keyboard control of the user's desktop.
     host = args.app_host.resolve()
-    for suffix in ('.exe', '.dll', '.deps.json', '.runtimeconfig.json'):
+    for suffix in ('.exe', '.dll'):
         shutil.copy2(host.with_suffix(suffix), portable_a / host.with_suffix(suffix).name)
+    # The real package supplies the self-contained runtime and dependency graph.
+    # A framework-dependent helper config cannot find a shared framework beside
+    # the package's local hostfxr, even when .NET is installed on the machine.
+    for suffix in ('.deps.json', '.runtimeconfig.json'):
+        shutil.copy2(portable_a / ('CyEngineHub.Desktop' + suffix), portable_a / (host.stem + suffix))
     report = work / 'actual-application-command'
     process = subprocess.Popen([str(portable_a / host.name), str(report)], env=env,
         stdout=(work / 'actual-application-command.log').open('w'), stderr=subprocess.STDOUT)
     try:
-        check(process.wait(timeout=600) == 0, 'real application handles the updater normal-close request')
+        exit_code = process.wait(timeout=600)
+        if (report / 'failure.txt').exists():
+            raise AssertionError((report / 'failure.txt').read_text())
+        check(exit_code == 0, 'real application handles the updater normal-close request')
     except subprocess.TimeoutExpired:
         raise AssertionError('Actual application update command timed out; preserve test state for diagnosis')
     deadline = time.monotonic() + 900
