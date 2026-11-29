@@ -273,8 +273,26 @@ if args.legacy:
     legacy_setup = next(args.legacy.glob('*-setup.exe'))
     result = subprocess.run([str(legacy_setup), '--silent', '--dir', str(legacy_install)], env=legacy_environment, capture_output=True, timeout=600)
     check(result.returncode == 0, 'old local signed setup installs in an isolated migration sandbox')
+    receipts_before = {str(p): digest(p) for p in (work / 'legacy-sandbox').rglob('receipt.json')}
     result = subprocess.run([str(legacy_install / '_cyinstall/cyinstall.exe'), '--json', 'check', '--app', app_id], env=legacy_environment, capture_output=True, timeout=60)
-    check(result.returncode == 4, 'existing Ed25519 installation refuses ordinary GitHub-mode downgrade')
+    # The older engine requests its mandatory signature before inspecting the
+    # new verification mode. Missing signature is a specific HTTP 404 (code 5),
+    # rather than the current engine's explicit trust-policy error (code 4).
+    check(result.returncode == 5 and b'HTTP 404' in result.stdout and b'/update.json.sig' in result.stdout,
+          'old Ed25519 engine still requires its expected release signature')
+    result = subprocess.run([str(args.cli), '--json', 'check', '--app', app_id], env=legacy_environment, capture_output=True, timeout=60)
+    check(result.returncode == 4 and b'cannot change the installed verification mode' in result.stdout,
+          'current engine explicitly refuses GitHub-mode downgrade of installed Ed25519 trust')
+    signature = next_dir / 'update.json.sig'
+    check(not signature.exists(), 'GitHub release has no generated signature')
+    try:
+        shutil.copy2(args.legacy / 'update.json.sig', signature) # public signature of a different release
+        result = subprocess.run([str(legacy_install / '_cyinstall/cyinstall.exe'), '--json', 'check', '--app', app_id], env=legacy_environment, capture_output=True, timeout=60)
+        check(result.returncode == 4 and b'signature is invalid' in result.stdout,
+              'old engine refuses a non-matching public signature')
+    finally: signature.unlink(missing_ok=True)
+    check(receipts_before and {str(p): digest(p) for p in (work / 'legacy-sandbox').rglob('receipt.json')} == receipts_before,
+          'migration refusals preserve the existing version and trust receipts')
 
 cli('uninstall', '--clean', '--keep', 'config,data', '--yes')
 check(project.exists() and (external / 'keep-settings.json').exists(), 'uninstall keeps external configuration and personal projects')
