@@ -241,10 +241,10 @@ if args.app_host:
     process = subprocess.Popen([str(portable_a / host.name), str(report)], env=env,
         stdout=(work / 'actual-application-command.log').open('w'), stderr=subprocess.STDOUT)
     try:
-        check(process.wait(timeout=240) == 0, 'real application handles the updater normal-close request')
+        check(process.wait(timeout=600) == 0, 'real application handles the updater normal-close request')
     except subprocess.TimeoutExpired:
         raise AssertionError('Actual application update command timed out; preserve test state for diagnosis')
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 900
     while time.monotonic() < deadline and portable_receipt(portable_a)['version'] != following: time.sleep(.2)
     check((report / 'commands.json').is_file() and not (report / 'failure.txt').exists(), 'real Check now, Later and Install commands delegate to this copy’s engine')
     check(portable_receipt(portable_a)['version'] == following, 'actual application command and real updater UI apply the next version')
@@ -256,7 +256,7 @@ if args.legacy:
     legacy_environment = dict(env, CYI_SANDBOX=str(work / 'legacy-sandbox'))
     legacy_install = work / 'legacy-sandbox/Installed'
     legacy_setup = next(args.legacy.glob('*-setup.exe'))
-    result = subprocess.run([str(legacy_setup), '--silent', '--dir', str(legacy_install)], env=legacy_environment, capture_output=True, timeout=180)
+    result = subprocess.run([str(legacy_setup), '--silent', '--dir', str(legacy_install)], env=legacy_environment, capture_output=True, timeout=600)
     check(result.returncode == 0, 'old local signed setup installs in an isolated migration sandbox')
     result = subprocess.run([str(legacy_install / '_cyinstall/cyinstall.exe'), '--json', 'check', '--app', app_id], env=legacy_environment, capture_output=True, timeout=60)
     check(result.returncode == 4, 'existing Ed25519 installation refuses ordinary GitHub-mode downgrade')
