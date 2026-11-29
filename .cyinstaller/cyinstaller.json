@@ -12,7 +12,7 @@
   "schema_version": 1,
   "install": {
     "default_dir": {
-      "user": "{programs}/CyEngineHub-CyInstaller"
+      "user": "{programs}/CyEngineHub"
     },
     "scopes": [
       "user"
@@ -36,12 +36,12 @@
     "shortcuts": [
       {
         "location": "start_menu",
-        "name": "CyEngineHub Desktop",
+        "name": "CyEngineHub",
         "target": "{install_dir}/CyEngineHub.Desktop.exe"
       },
       {
         "location": "desktop",
-        "name": "CyEngineHub Desktop",
+        "name": "CyEngineHub",
         "option": "desktop_shortcut",
         "target": "{install_dir}/CyEngineHub.Desktop.exe"
       }

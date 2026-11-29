@@ -5,7 +5,7 @@ description: Installer et mettre à jour le hub avec CyInstaller.
 section: Réglages et maintenance
 parent: settings
 order: 22
-sourceRevision: 6
+sourceRevision: 7
 kind: guide
 previous: storage
 next: troubleshooting
@@ -38,13 +38,25 @@ Relancez ensuite **Vérifier maintenant**.
 
 ## Première installation ou réparation {#missing-proposal-or-unavailable-installation}
 
-Une ancienne installation Inno nécessite d’abord un setup CyInstaller de confiance. Quittez l’ancienne copie, sauvegardez le profil hors des dossiers de programme et utilisez une destination vide distincte. Le dossier personnel proposé est **CyEngineHub-CyInstaller**. Un dossier non vide est refusé.
+Une ancienne installation Inno nécessite d’abord un setup CyInstaller de confiance. Quittez l’ancienne copie et sauvegardez son profil hors du dossier du programme. Le dossier personnel proposé est `%LOCALAPPDATA%/Programs/CyEngineHub`. Vous pouvez choisir un autre emplacement accessible en écriture ; Program Files n’est pas imposé. Si la cible normale contient l’ancienne installation, utilisez son désinstalleur vérifié et contrôlez sa disponibilité avant le setup. Un dossier non vide est refusé ; n’ajoutez pas un suffixe d’installateur pour contourner ce contrôle.
 
-Les profils personnels restent dans leurs emplacements existants. Les moteurs, projets et bibliothèques ne font pas partie du payload remplacé. Pour une ancienne copie portable, sauvegardez son dossier **Data** et évitez de fusionner deux bases de données. Vérifiez la nouvelle installation avant de désinstaller les anciens fichiers de programme. Si le démarrage Windows était actif, réenregistrez-le depuis le nouveau hub.
+Les profils personnels restent dans leurs emplacements existants. Les moteurs, projets et bibliothèques ne font pas partie du payload remplacé. Pour une ancienne copie portable, sauvegardez son dossier **Data** et évitez de fusionner deux bases de données. Gardez la sauvegarde jusqu’à validation de la nouvelle installation. Si une ancienne installation reste ailleurs, contrôlez son désinstalleur avant de la retirer pour préserver les données partagées et les raccourcis de remplacement. Si le démarrage Windows était actif, réenregistrez-le depuis le nouveau hub.
 
 Une installation endommagée demande setup ou réparation, sans relancer l’ancien updater. Une build de développement désactive explicitement la recherche automatique. Le setup hors ligne fonctionne avec son payload intégré ; le websetup et les mises à jour en ligne demandent une release effectivement publiée et accessible sans authentification GitHub. Construire des fichiers ne les publie pas.
 
 Voir aussi [les patchs moteur](doc:engine-updates) et [le dépannage](doc:troubleshooting).
+
+## Dossiers des installations existantes {#installation-directory}
+
+Les paquets alpha.48 corrigés gardent la version applicative et les binaires validés. Le nouveau défaut ne déplace aucune installation existante. Une copie déjà installée dans `CyEngineHub-CyInstaller` conserve cet emplacement et son propre moteur `_cyinstall/`. La mettre à jour ou la réparer ne demande pas son déplacement.
+
+Pour changer volontairement l’emplacement d’une copie installée, fermez le hub et ses outils, sauvegardez le profil et les fichiers utilisateur hors des deux dossiers du programme, et conservez le setup de confiance. Utilisez le désinstalleur CyInstaller de cette copie en **conservant configuration et données**. Depuis son dossier d’installation, l’équivalent CLI est :
+
+```powershell
+.\_cyinstall\cyinstall.exe uninstall --clean --keep config,data --app mrmybal.cyenginehub
+```
+
+Vérifiez que l’ancienne installation gérée a été retirée et que la cible souhaitée est disponible, puis lancez le setup corrigé et choisissez le nouvel emplacement. Les chemins du profil externe restent identiques. Vérifiez réglages et projets, puis réenregistrez le lancement Windows s’il est activé. Gardez la sauvegarde jusqu’à validation. Ne renommez jamais un dossier installé dans l’Explorateur et ne modifiez pas les reçus ou chemins du registre. Les copies portables gardent leur [déplacement de dossier pris en charge](doc:app-updates#portable-updates), distinct de cette procédure.
 
 ## Mises à jour portables autonomes {#portable-updates}
 

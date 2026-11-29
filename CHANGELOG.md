@@ -8,6 +8,7 @@
 - CyDoc 0.2.0 bilingual manual with guided reading paths, section search, tutorial outcomes and accessible enlarged diagrams.
 
 ### Changed
+- Repacked the same validated alpha.48 binaries with the normal CyEngineHub installation folder and shortcut names, retaining custom-directory selection and existing installation paths.
 - Installation and application updates now use CyInstaller's explicit GitHub verification mode: HTTPS and SHA-256, without an Ed25519 release signature or a signing key.
 - Updated the CyInstaller engine to the published v0.1.0 build at 410d520 and retained the permanent application ID and existing profile paths.
 - Includes CyUI 1.3.0 and CyMCPSDK 0.7.5 integration improvements.

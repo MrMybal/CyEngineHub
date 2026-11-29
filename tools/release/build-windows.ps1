@@ -23,6 +23,11 @@ $CyInstaller = (Resolve-Path -LiteralPath $CyInstaller).Path
 $engineLock = Get-Content -LiteralPath (Join-Path $repoRoot '.cyinstaller/engine.lock.json') -Raw | ConvertFrom-Json
 $applicationManifest = Get-Content -LiteralPath (Join-Path $repoRoot '.cyinstaller/cyinstaller.json') -Raw | ConvertFrom-Json
 if ($applicationManifest.signing.mode -ne 'github') { throw 'This distribution requires explicit GitHub verification mode.' }
+if ($applicationManifest.app.name -ne 'CyEngineHub' -or
+    $applicationManifest.install.default_dir.user -ne '{programs}/CyEngineHub' -or
+    $applicationManifest.install.allow_custom_dir -ne $true) {
+    throw 'Keep the product name and per-user default folder CyEngineHub, with a custom installation directory allowed.'
+}
 if ((Get-FileHash -LiteralPath $CyInstaller -Algorithm SHA256).Hash -ne $engineLock.cli_sha256 -or
     (Get-FileHash -LiteralPath (Join-Path (Split-Path $CyInstaller) 'cyinstall-ui.exe') -Algorithm SHA256).Hash -ne $engineLock.ui_sha256) { throw 'CyInstaller binaries do not match the audited engine lock.' }
 [xml]$props = Get-Content -LiteralPath (Join-Path $repoRoot 'Directory.Build.props') -Raw
@@ -88,7 +93,7 @@ try {
     }
     New-Item -ItemType Directory -Path (Join-Path $appStage 'UnrealPlugin') -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repoRoot 'extensions/unreal/CyEngineHub') -Destination (Join-Path $appStage 'UnrealPlugin/CyEngineHub') -Recurse
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md'), (Join-Path $repoRoot 'LICENSE'), (Join-Path $repoRoot 'LICENSING.md'), (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination $appStage
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md'), (Join-Path $repoRoot 'README.fr.md'), (Join-Path $repoRoot 'LICENSE'), (Join-Path $repoRoot 'LICENSING.md'), (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination $appStage
     Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENCES') -Destination $appStage -Recurse -Force
     foreach ($note in @("v$version.md", "v$version.en.md")) {
         Copy-Item -LiteralPath (Join-Path $ReleaseNotesRoot $note) -Destination (Join-Path $appStage "docs/releases/$note")
@@ -160,7 +165,7 @@ try {
     # A packaging retry may follow documentation corrections; always take the
     # verified export and the current notices, without recompiling the binaries.
     Copy-Item -LiteralPath (Join-Path $repoRoot 'Documentation') -Destination $appStage -Recurse -Force
-    foreach ($relative in @('README.md', 'LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md')) {
+    foreach ($relative in @('README.md', 'README.fr.md', 'LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md')) {
         Copy-Item -LiteralPath (Join-Path $repoRoot $relative) -Destination (Join-Path $appStage $relative) -Force
     }
     foreach ($packagedDoc in Get-ChildItem -LiteralPath (Join-Path $appStage 'docs') -Filter '*.md' -Recurse -File) {
@@ -230,7 +235,10 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     & python (Join-Path $repoRoot 'scripts/check-release-privacy.py') --zip $archive
     if ($LASTEXITCODE -ne 0) { throw 'Release archive privacy check failed.' }
-    Invoke-DotNet @('run', '--project', 'tools/qa/ManualPayloadSmoke/ManualPayloadSmoke.csproj', '-c', 'Release', '--', $archive, $repoRoot)
+    $manualCheckArguments = @('run', '--project', 'tools/qa/ManualPayloadSmoke/ManualPayloadSmoke.csproj', '-c', 'Release')
+    # Repackaging reuses the validated binaries and existing verifier.
+    if ($PackageOnly) { $manualCheckArguments += '--no-build' }
+    Invoke-DotNet ($manualCheckArguments + @('--', $archive, $repoRoot))
     if ($EditorPluginRoot) {
         foreach ($editorVersion in @('4.27', '5.2', '5.3', '5.4', '5.5', '5.6', '5.7', '5.8')) {
             $editorArchive = Join-Path $EditorPluginRoot "CyEngineHub-Editor-UE_$editorVersion-alpha.zip"

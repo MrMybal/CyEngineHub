@@ -5,7 +5,7 @@ description: Install and update the hub with CyInstaller.
 section: Settings and maintenance
 parent: settings
 order: 22
-revision: 6
+revision: 7
 kind: guide
 previous: storage
 next: troubleshooting
@@ -38,13 +38,25 @@ Then run **Check now** again.
 
 ## First installation or repair {#missing-proposal-or-unavailable-installation}
 
-An old Inno installation first needs a trusted CyInstaller setup. Exit the old copy, back up its profile outside both program directories and choose a separate empty destination. The suggested personal directory is **CyEngineHub-CyInstaller**. Nonempty destinations are rejected.
+An old Inno installation first needs a trusted CyInstaller setup. Exit the old copy and back up its profile outside the program directory. The suggested personal directory is `%LOCALAPPDATA%/Programs/CyEngineHub`. You may choose another writable location; Program Files is not required. If the normal destination contains the old installation, run its verified uninstaller and check that it is available before starting setup. Nonempty destinations are rejected; do not add an installer suffix to bypass this check.
 
-Personal profiles retain their existing locations. Engines, projects and libraries are outside the replaced payload. Back up an old portable copy’s **Data** folder and avoid merging SQLite databases. Validate the new installation before removing old program files. If Windows startup was enabled, save it again from the new hub to update its executable path.
+Personal profiles retain their existing locations. Engines, projects and libraries are outside the replaced payload. Back up an old portable copy’s **Data** folder and avoid merging SQLite databases. Keep the backup until the new installation is validated. If an old installation remains elsewhere, review its uninstaller before removing it so shared data and replacement shortcuts survive. If Windows startup was enabled, save it again from the new hub to update its executable path.
 
 Damaged installations request setup or repair without falling back to the old updater. Development builds explicitly disable automatic checks. The offline setup carries its payload; websetup and online updates require an actually published release accessible without GitHub authentication. Building files does not publish them.
 
 See [engine patches](doc:engine-updates) and [troubleshooting](doc:troubleshooting).
+
+## Existing installation directories {#installation-directory}
+
+The corrected alpha.48 packages keep the same application version and validated binaries. A new default does not move an existing installation. A copy already installed in `CyEngineHub-CyInstaller` keeps that location and continues using its own `_cyinstall/` engine. Updating or repairing it is not a request to relocate it.
+
+If you want to change an installed copy's location, close the hub and its tools, back up the profile and any user files outside both program directories, and keep the trusted setup available. Use that copy's CyInstaller uninstaller with **configuration and data retained**. From its installation directory, the CLI equivalent is:
+
+```powershell
+.\_cyinstall\cyinstall.exe uninstall --clean --keep config,data --app mrmybal.cyenginehub
+```
+
+Check that the old managed installation was removed and the intended target is available, then run the corrected setup and select the new location. The external profile paths remain unchanged. Verify settings and projects, and save Windows startup again if enabled. Keep the backup until validation. Never rename an installed folder in Explorer or edit receipts/registry paths. Portable copies use the separate supported [folder-move behavior](doc:app-updates#portable-updates).
 
 ## Autonomous portable updates {#portable-updates}
 
