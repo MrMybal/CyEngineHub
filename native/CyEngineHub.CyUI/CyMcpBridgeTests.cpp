@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
             return result.status == LocalMcpStatus::unverified ? 1 : 0;
         }
         const auto runtime = Json::parse(cyhub_mcp_runtime());
-        check(runtime.at("version") == "0.7.5" && runtime.at("revision") == CYHUB_CYMCP_REVISION,
+        check(runtime.at("version") == "0.8.0" && runtime.at("revision") == CYHUB_CYMCP_REVISION,
               "Loaded bridge differs from the pinned SDK");
         const auto definitions = Json::array({{{"name", "write_probe"}, {"description", "Exercise host callback"},
             {"inputSchema", {{"type", "object"}, {"additionalProperties", false}}},
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
             const auto metadata = request(base + "/.well-known/cymcp");
             check(metadata.status == 200, "Public advertisement requires authentication");
             const Json expected = {{"protocol", "mcp"}, {"path", "/mcp"}, {"name", "cyenginehub"},
-                                   {"version", "0.7.5"}, {"requiresToken", protected_profile}};
+                                   {"version", "0.8.0"}, {"requiresToken", protected_profile}};
             check(Json::parse(metadata.body) == expected, "Advertisement contains wrong identity, policy or extra data");
             check(metadata.headers.at("cache-control") == "no-store", "Advertisement can be cached");
             check(request(base + "/.well-known/cymcp", "GET", "", "wrong").status == 200,
@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
             const auto found = probe_local_mcp(base + "/mcp", {}, std::chrono::seconds(10));
             check(found.status == (protected_profile ? LocalMcpStatus::authentication_required : LocalMcpStatus::active),
                   "SDK probe misidentifies profile");
-            check(found.name == "cyenginehub" && found.version == "0.7.5", "SDK probe loses identity");
+            check(found.name == "cyenginehub" && found.version == "0.8.0", "SDK probe loses identity");
             if (protected_profile) check(found.advertised, "Protected identity is not advertised");
             const std::string ping = R"({"jsonrpc":"2.0","id":1,"method":"ping"})";
             check(request(base + "/v1", "POST", ping).status == (protected_profile ? 401 : 200),
@@ -114,10 +114,16 @@ int main(int argc, char** argv) {
             phase = "profile " + std::to_string(profile) + " SDK client";
             McpClient client(base + "/mcp", token);
             client.connect();
-            check(client.list_tools().size() == 1, "SDK client lost catalogue");
+            check(client.list_tools().size() == 5, "SDK client did not receive the discovery gateway");
+            auto discovered = client.call_tool("cy_tools_search", {{"view", "categories"}});
+            check(discovered.at("structuredContent").at("total_functions") == 1, "Gateway lost host catalogue");
+            auto schema = client.call_tool("cy_tools_describe", {{"name", "app.write_probe"}});
+            check(schema.at("structuredContent").contains("outputSchema"), "Gateway lost output schema");
             const auto before = calls.load();
-            auto result = client.call_tool("write_probe", Json::object());
+            auto result = client.call_tool("cy_tools_call", {{"name", "app.write_probe"}, {"arguments", Json::object()}});
             check(!result.value("isError", false) && calls.load() == before + 1, "SDK blocks host operation");
+            result = client.call_tool("write_probe", Json::object());
+            check(!result.value("isError", false) && calls.load() == before + 2, "Legacy operation lost compatibility");
             std::cout << "PASS profile " << profile << ": public identity, SDK probe, /mcp, /v1, host callback\n";
         }
         return 0;

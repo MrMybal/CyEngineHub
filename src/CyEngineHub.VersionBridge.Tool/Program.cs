@@ -20,8 +20,10 @@ try
     var native = OperatingSystem.IsWindows() ? "cimgui.dll" : OperatingSystem.IsMacOS() ? "cimgui.dylib" : "cimgui.so";
     NativeLibrary.SetDllImportResolver(typeof(SdkMcpRegistry).Assembly, (name, _, _) =>
         name == "cimgui" ? NativeLibrary.Load(Path.Combine(appDirectory, native)) : 0);
+    using var insight = new SdkInsightSession();
     await using var jobs = new RepairJobs(workspace);
-    using var registry = new SdkMcpRegistry(RepairJobs.Definitions(), jobs.CallAsync);
+    using var registry = new SdkMcpRegistry(RepairJobs.Definitions(), jobs.CallAsync,
+        SdkMcpConfiguration.FromEnvironment(appDirectory));
     using var session = registry.CreateSession();
     if (command.Length > 0)
         return await McpCommands.RunAsync(command, session.ExchangeAsync, stop.Token, waitForRepair: true).ConfigureAwait(false);

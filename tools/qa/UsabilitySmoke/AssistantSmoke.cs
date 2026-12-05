@@ -68,9 +68,12 @@ static partial class Program
                 await Request("initialize", new { protocolVersion = "2025-06-18", capabilities = new { },
                     clientInfo = new { name = "independent-qa-client", version = "1" } });
                 var tools = await Request("tools/list", new { });
-                Check(tools.GetProperty("tools").GetArrayLength() == 10 &&
-                    tools.GetProperty("tools").EnumerateArray().All(tool => tool.TryGetProperty("outputSchema", out _)),
-                    "External stdio client discovers ten CyMCPSDK tools with output schemas");
+                Check(tools.GetProperty("tools").GetArrayLength() == 6 &&
+                    tools.GetProperty("tools").EnumerateArray().All(tool => tool.TryGetProperty("inputSchema", out _)),
+                    "External stdio client discovers six gateway tools with input schemas");
+                var categories = await Request("tools/call", new { name = "cy_tools_search", arguments = new { view = "categories" } });
+                Check(categories.GetProperty("structuredContent").GetProperty("total_functions").GetInt32() == 10,
+                    "All ten host operations remain discoverable");
                 var read = await Request("tools/call", new { name = "hub_targets", arguments = new { } });
                 Check(read.GetProperty("structuredContent").GetProperty("items").GetArrayLength() == 2, "External MCP reads the live hub catalog");
                 var change = await Request("tools/call", new { name = "hub_propose", arguments = new
@@ -104,8 +107,8 @@ static partial class Program
                 return document.RootElement.Clone();
             }
             Check((await Command(0, "--help")).GetProperty("usage").GetString()!.Contains("--pipe"), "CLI help is executable without an open instance");
-            Check((await Command(0, "--pipe", pipe, "list")).GetProperty("tools").GetArrayLength() == 10,
-                "CLI discovery preserves the full ten-tool catalogue");
+            Check((await Command(0, "--pipe", pipe, "list")).GetProperty("tools").GetArrayLength() == 6,
+                "CLI discovery exposes the compact gateway");
             Check((await Command(0, "--pipe", pipe, "describe", "hub_targets")).TryGetProperty("outputSchema", out _),
                 "CLI describes the registered operation schema");
             var targets = await Command(0, "--pipe", pipe, "call", "hub_targets");
@@ -196,8 +199,8 @@ static partial class Program
                 Check((await http.InitializeAsync()).Status == HttpStatusCode.OK && vm.McpAccessToken.Length == 0,
                     "Free opens Streamable HTTP with the loopback URL alone");
                 var (discoveryStatus, discovery) = await http.SendAsync("tools/list", new { });
-                Check(discoveryStatus == HttpStatusCode.OK && discovery.GetProperty("result").GetProperty("tools").GetArrayLength() == 10,
-                    "An HTTP client discovers all ten tools without a token");
+                Check(discoveryStatus == HttpStatusCode.OK && discovery.GetProperty("result").GetProperty("tools").GetArrayLength() == 6,
+                    "An HTTP client discovers the gateway without a token");
                 var read = await http.CallAsync("hub_targets", new { });
                 Check(read.GetProperty("structuredContent").GetProperty("items").GetArrayLength() == 2,
                     "Free reads the live project and engine without a token");
@@ -343,7 +346,7 @@ static partial class Program
             Check(true, "The legacy pipe and tokenless HTTP CLI cannot bypass Protected");
             cliToken = vm.McpAccessToken;
             Check((await Command(0, "--url", vm.McpHttpUrl, "--token-env", "CYHUB_SMOKE_MCP_TOKEN", "list"))
-                .GetProperty("tools").GetArrayLength() == 10, "The HTTP CLI reads Protected tools with a Bearer token from its environment");
+                .GetProperty("tools").GetArrayLength() == 6, "The HTTP CLI reads Protected tools with a Bearer token from its environment");
             cliToken = null;
 
             await ChangeProfile(HubMcpAccessProfile.TokenOnly);
@@ -508,7 +511,9 @@ static partial class Program
                 {
                     object arguments = prompt == "mutate" ? new { assetId = "assistant-fixture", source = "Fab", action = "categorize",
                         categories = new[] { "Chat SDK" }, reason = "QA fixture" } : new { value = prompt == "remote-error" ? "fail" : "ok" };
-                    var name = prompt == "mutate" ? "hub_propose" : "remote_echo";
+                    var target = prompt == "mutate" ? "hub.propose" : "remote.echo";
+                    var name = "cy_tools_call";
+                    arguments = new { name = target, arguments };
                     await Write(new { message = new { role = "assistant", content = "", tool_calls = new[] { new { function = new { name, arguments } } } }, done = false });
                 }
                 else if (prompt == "mutate")

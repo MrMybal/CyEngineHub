@@ -5,7 +5,7 @@ description: Connect an AI client, review permissions and follow assisted operat
 section: Plugins and automation
 parent: extensions-sdk
 order: 19
-revision: 6
+revision: 8
 kind: guide
 previous: extensions-sdk
 next:
@@ -38,6 +38,34 @@ hub_download_plan estimates supported exact Fab variants from manifests without 
 hub_download_batch returns per-item task IDs, approval requirements, browser requirements or errors. Queued does not mean completed. The client may continue searching while native transfers run; follow hub_tasks. Web-only acquisition still needs the site's interaction and rights.
 
 ## Permissions and agent repair {#permissions-and-agent-repair}
+
+CyMCPSDK 0.8 exposes a compact discovery gateway. Use `cy_tools_search` with
+`view:"categories"` for category names and function counts, then search within
+`category:"hub"`, load one schema with `cy_tools_describe` and invoke
+`cy_tools_call`. The ten hub functions use `hub.*` names; legacy `hub_*` calls
+remain available. Repair operations use `repair.*`, jobs use `jobs.*` and allowed
+external operations use `remote.*`.
+
+`cy_tools_call` accepts a native `grep` filter with `text`, `ignore_case`, `limit`
+and `context_lines`. Continue using `cy_resources_grep` with the returned resource
+URI, cursor and identical options. The command runs once; reading another page
+does not repeat an action. Retained results are private to the connection and
+expire after five minutes by default.
+
+Since alpha.49, embedded Code Mode and the on-demand documentation index are
+enabled by default. Optional overrides come from the JSON file selected by
+`CYHUB_MCP_CONFIG` before startup. Use
+`{"codeMode":false,"documentation":{"enabled":false}}` to disable both. Code Mode requires
+a compatible build and adds `cy_tools_execute`; scripts can chain authorized APIs
+and return a small summary. The JavaScript engine runs inside the application.
+The five-tool mode remains usable when Code Mode is disabled.
+
+Discover documentation with `cy_tools_search({view:"documentation"})`. The AI
+guide is explicitly available through `cy_resources_read` at
+`app://cyenginehub/documentation/ai`; the full CyDoc manual is a link to open in
+a client reader. Listing links never downloads documents. Custom entries can
+describe CyDoc, Markdown, HTML, PDF, OpenAPI or another format. Only text documents
+explicitly registered by the host are readable through MCP.
 
 In Local controlled and Protected, set separate permissions for categorizing, downloading and installing. Actions that need approval appear as proposals to review. Every profile validates arguments and targets. Client-side approvals remain separate. Work already started continues when you disable MCP.
 

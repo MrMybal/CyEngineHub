@@ -20,6 +20,7 @@ internal static class Program
             return;
         }
         InstanceHost = instance;
+        using var insight = new CyEngineHub.Core.Ai.SdkInsightSession();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

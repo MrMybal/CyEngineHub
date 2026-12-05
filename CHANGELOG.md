@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0-alpha.49] - 2026-12-05
+<!-- cyinstaller: severity=recommended -->
+
+- CyMCPSDK 0.8.0 with on-demand tool discovery, category counts, native result grep and private paginated resources.
+- Enable embedded Code Mode and the lazy documentation index by default, with explicit opt-out; preserve legacy calls, access profiles and cooperative cancellation.
+- Optional shared CyInsightLib 0.1.1 application capture with static trace names and no application payloads.
+
 ## [2.0.0-alpha.48] - 2026-11-29
 <!-- cyinstaller: severity=recommended -->
 

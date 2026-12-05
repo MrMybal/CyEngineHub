@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([string]$OutputRoot, [string]$SourcesRoot, [string]$CMake, [string]$CyMcpSource = $env:CYHUB_CYMCP_SOURCE, [string]$CurlRoot = $env:CURL_ROOT, [switch]$ConfigureOnly)
+param([string]$OutputRoot, [string]$SourcesRoot, [string]$CMake, [string]$CyMcpSource = $env:CYHUB_CYMCP_SOURCE,
+    [string]$CurlRoot = $env:CURL_ROOT, [bool]$CodeMode = $true, [switch]$Insight,
+    [string]$QuickJsSource = $env:CYMCP_QUICKJS_SOURCE_DIR,
+    [string]$CyInsightSource = $env:FETCHCONTENT_SOURCE_DIR_CYINSIGHTLIB, [switch]$ConfigureOnly)
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $nativeRoot = Join-Path $repoRoot 'native/CyEngineHub.CyUI'
@@ -69,6 +72,9 @@ $imguiRevision = & git -C (Join-Path $cimgui 'imgui') rev-parse HEAD
 if ($imguiRevision -ne $lock.imgui.revision) { throw 'ImGui submodule does not match the C# ABI lock.' }
 if (@(& git -C (Join-Path $cimgui 'imgui') status --porcelain --untracked-files=no).Count -ne 0) { throw 'Pinned ImGui sources have local modifications.' }
 $options = @('-S', $nativeRoot, '-B', $OutputRoot, "-DCYHUB_CYUI_SOURCE=$cyui", "-DCYHUB_CYUI_REVISION=$cyuiRevision", "-DCYHUB_CIMGUI_SOURCE=$cimgui", "-DCYHUB_CYMCP_SOURCE=$CyMcpSource", "-DCYHUB_CYMCP_REVISION=$sdkRevision", '-DCMAKE_BUILD_TYPE=Release')
+$options += @("-DCYMCP_BUILD_CODE_MODE=$($CodeMode.ToString().ToUpperInvariant())", "-DCYMCP_ENABLE_INSIGHT=$($Insight.IsPresent.ToString().ToUpperInvariant())")
+if ($QuickJsSource) { $options += "-DCYMCP_QUICKJS_SOURCE_DIR=$([IO.Path]::GetFullPath($QuickJsSource))" }
+if ($CyInsightSource) { $options += "-DFETCHCONTENT_SOURCE_DIR_CYINSIGHTLIB=$([IO.Path]::GetFullPath($CyInsightSource))" }
 if ($env:OS -eq 'Windows_NT') { $options += @('-G', 'Visual Studio 17 2022', '-A', 'x64', '-T', 'v143') }
 # Keep the bridge's static MSVC runtime: build a matching libcurl from its pinned
 # source archive rather than picking an arbitrary development binary from the SDK.
@@ -104,6 +110,6 @@ if ($LASTEXITCODE -ne 0) { throw 'CyUI native configuration failed.' }
 if (!$ConfigureOnly) {
     & $CMake --build $OutputRoot --config Release --parallel 2
     if ($LASTEXITCODE -ne 0) { throw 'CyUI native build failed.' }
-    & (Join-Path (Split-Path $CMake) 'ctest') --test-dir $OutputRoot -C Release --output-on-failure
+    & (Join-Path (Split-Path $CMake) 'ctest') --test-dir $OutputRoot -C Release --parallel 4 --output-on-failure
     if ($LASTEXITCODE -ne 0) { throw 'CyUI native contract tests failed.' }
 }

@@ -11,6 +11,7 @@
     <CyUiNativeRuntime Condition="'$(CyUiNativeRuntime)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">$(MSBuildThisFileDirectory)../../artifacts/cyui-native/runtime/cimgui.so</CyUiNativeRuntime>
     <CyUiNativeRuntime Condition="'$(CyUiNativeRuntime)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">$(MSBuildThisFileDirectory)../../artifacts/cyui-native/runtime/cimgui.dylib</CyUiNativeRuntime>
     <CyMcpNotices Condition="'$(CyMcpNotices)' == ''">$(MSBuildThisFileDirectory)../../artifacts/cyui-native/cymcp-notices</CyMcpNotices>
+    <CyInsightRuntimeDirectory>$([System.IO.Path]::GetDirectoryName('$(CyUiNativeRuntime)'))</CyInsightRuntimeDirectory>
   </PropertyGroup>
   <ItemGroup><Compile Remove="ViewModels/UpdateInstallerReadyEventArgs.cs" /><AssemblyMetadata Include="CyInstallerDevelopmentBuild" Value="$(CyInstallerDevelopmentBuild)" /></ItemGroup>
   <ItemGroup>
@@ -63,6 +64,9 @@
     <None Include="$(CyMcpNotices)/LICENSE;$(CyMcpNotices)/THIRD_PARTY_NOTICES.md;$(CyMcpNotices)/REVISION.txt;$(CyMcpNotices)/nlohmann-LICENSE.txt;$(CyMcpNotices)/httplib-LICENSE.txt;$(CyMcpNotices)/picosha2-LICENSE.txt;$(CyMcpNotices)/curl-COPYING.txt"
           Link="LICENCES/CyMCPSDK/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../LICENCES/**/*" Link="LICENCES/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(CyMcpNotices)/*-MIT.txt" Link="LICENCES/CyMCPSDK/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(CyInsightRuntimeDirectory)/*CyInsightLib*.dll;$(CyInsightRuntimeDirectory)/libCyInsightLib*.so*;$(CyInsightRuntimeDirectory)/libCyInsightLib*.dylib"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../native/CyEngineHub.CyUI/dependencies.lock.json" Link="CyUI/dependencies.lock.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/cyui-migration.md" Link="docs/cyui-migration.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/releases/v2.0.0-alpha.38.md" Link="docs/releases/v2.0.0-alpha.38.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -78,6 +82,8 @@
     <None Include="../../docs/releases/v2.0.0-alpha.47.en.md" Link="docs/releases/v2.0.0-alpha.47.en.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/releases/v2.0.0-alpha.48.md" Link="docs/releases/v2.0.0-alpha.48.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/releases/v2.0.0-alpha.48.en.md" Link="docs/releases/v2.0.0-alpha.48.en.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../docs/releases/v2.0.0-alpha.49.md;../../docs/releases/v2.0.0-alpha.49.en.md" Link="docs/releases/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../docs/ai-mcp.md" Link="docs/ai-mcp.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/application-updates.md" Link="docs/application-updates.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/source-converters.md" Link="docs/source-converters.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/marketplace-connectors.md" Link="docs/marketplace-connectors.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

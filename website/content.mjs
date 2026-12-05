@@ -156,7 +156,7 @@ export const libraryTabs = [
 ];
 export const optionalDestinations = {
   repository: 'https://github.com/MrMybal/CyEngineHub',
-  release: 'https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.48',
-  installer: 'https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.48/CyEngineHub-2.0.0-alpha.48-win-x64-setup.exe',
-  archive: 'https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.48/CyEngineHub-2.0.0-alpha.48-win-x64-portable.zip',
+  release: 'https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.49',
+  installer: 'https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.49/CyEngineHub-2.0.0-alpha.49-win-x64-setup.exe',
+  archive: 'https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.49/CyEngineHub-2.0.0-alpha.49-win-x64-portable.zip',
 };

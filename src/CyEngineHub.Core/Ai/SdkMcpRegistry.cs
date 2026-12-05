@@ -11,11 +11,13 @@ public sealed class SdkMcpRegistry : IDisposable
     private readonly ReleaseCallback _release = Marshal.FreeCoTaskMem;
     private readonly Func<string, JsonElement, CancellationToken, Task<object>> _handler;
 
-    public SdkMcpRegistry(object definitions, Func<string, JsonElement, CancellationToken, Task<object>> handler)
+    public SdkMcpRegistry(object definitions, Func<string, JsonElement, CancellationToken, Task<object>> handler,
+        object? configuration = null)
     {
         _handler = handler;
         _invoke = Invoke;
-        Handle = Create(JsonSerializer.Serialize(definitions, Json), _invoke, _release);
+        Handle = Create(JsonSerializer.Serialize(definitions, Json), _invoke, _release,
+            JsonSerializer.Serialize(configuration ?? SdkMcpConfiguration.FromEnvironment(), Json));
         if (Handle == 0) throw new InvalidOperationException(Marshal.PtrToStringUTF8(LastError()));
     }
 
@@ -65,8 +67,9 @@ public sealed class SdkMcpRegistry : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ReleaseCallback(nint value);
     private const string Library = "cimgui";
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA2101", Justification = "The SDK ABI accepts UTF-8, explicitly marshalled here.")]
-    [DllImport(Library, EntryPoint = "cyhub_mcp_registry", CallingConvention = CallingConvention.Cdecl)]
-    private static extern nint Create([MarshalAs(UnmanagedType.LPUTF8Str)] string definitions, InvokeCallback invoke, ReleaseCallback release);
+    [DllImport(Library, EntryPoint = "cyhub_mcp_registry_configured", CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint Create([MarshalAs(UnmanagedType.LPUTF8Str)] string definitions, InvokeCallback invoke, ReleaseCallback release,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string configuration);
     [DllImport(Library, EntryPoint = "cyhub_mcp_last_error", CallingConvention = CallingConvention.Cdecl)]
     private static extern nint LastError();
     [DllImport(Library, EntryPoint = "cyhub_mcp_registry_destroy", CallingConvention = CallingConvention.Cdecl)]
@@ -84,6 +87,7 @@ public sealed class SdkMcpSession : IDisposable
     {
         _registry = registry;
         _handle = Create(registry.Handle);
+        if (_handle == 0) throw new InvalidOperationException("Unable to create the MCP gateway session.");
     }
 
     public async Task ServeAsync(TextReader input, TextWriter output, CancellationToken cancellationToken)

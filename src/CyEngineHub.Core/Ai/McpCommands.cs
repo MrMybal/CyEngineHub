@@ -117,6 +117,14 @@ public static class McpCommands
             else
             {
                 var tool = tools.FirstOrDefault(item => item.GetProperty("name").GetString() == args[1]);
+                if (tool.ValueKind == JsonValueKind.Undefined && tools.Any(item => item.GetProperty("name").GetString() == "cy_tools_describe"))
+                {
+                    var name = args[1];
+                    name = name.StartsWith("hub_", StringComparison.Ordinal) ? "hub." + name[4..] :
+                        name.StartsWith("op_", StringComparison.Ordinal) ? "repair." + name[3..] :
+                        name.StartsWith("cy_", StringComparison.Ordinal) ? "jobs." + name[3..] : name;
+                    tool = await Call("cy_tools_describe", JsonSerializer.SerializeToElement(new { name })).ConfigureAwait(false);
+                }
                 if (tool.ValueKind == JsonValueKind.Undefined) return Failure("unknown_tool", $"Unknown tool: {args[1]}.", 3);
                 Write(Console.Out, tool);
             }

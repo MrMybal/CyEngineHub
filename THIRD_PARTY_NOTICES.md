@@ -24,8 +24,10 @@ The exact source/ABI revisions and selected modules are recorded in
 
 ## CyMCPSDK
 
-CyMCPSDK 0.7.5 (MIT), revision `35d2d4fd85982d3d0ba278594e85fa37f325b4f2`, is built from source.
+CyMCPSDK 0.8.0 (MIT), revision `721df76c33e49d7d7b05bb55dc388e2b2207184b`, is built from source.
 The Windows archive includes the SDK revision, license and the nlohmann/json, cpp-httplib, PicoSHA2 and libcurl notices in `LICENCES/CyMCPSDK`.
+
+QuickJS-NG 0.18.0 (MIT), commit `d7215b0ad3fc2c562e8317fd9bca058fd4863804`, is statically linked when Code Mode is built. CyInsightLib 0.1.1 (MIT), commit `bc844721f2c1be0d037cc506be4f7d0d921329a4`, is a shared optional runtime. Their notices are included in `LICENCES/CyMCPSDK` when enabled.
 
 ## Microsoft Edge WebView2
 
