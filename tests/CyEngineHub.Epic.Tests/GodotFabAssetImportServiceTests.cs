@@ -44,6 +44,26 @@ public sealed class GodotFabAssetImportServiceTests
     }
 
     [Fact]
+    public async Task RollbackRechecksBackupAfterPreview()
+    {
+        using var temporary = new TemporaryDirectory();
+        var source = Directory.CreateDirectory(Path.Combine(temporary.Path, "NaturePack"));
+        await File.WriteAllTextAsync(Path.Combine(source.FullName, "Tree.glb"), "new");
+        var target = await CreateGodotProjectAsync(temporary.Path);
+        var installed = Directory.CreateDirectory(Path.Combine(target, "CyEngineHubImports", "NaturePack"));
+        await File.WriteAllTextAsync(Path.Combine(installed.FullName, "Tree.glb"), "old");
+        var service = new GodotFabAssetImportService();
+
+        var import = await service.ExecuteAsync(await service.PrepareAsync(source.FullName, target));
+        var preview = await service.PrepareRollbackAsync(import.Receipt);
+        await File.WriteAllTextAsync(Path.Combine(import.Receipt.BackupDirectory!, "Tree.glb"), "changed after preview");
+
+        await Assert.ThrowsAsync<FabContentOperationException>(() => service.ExecuteRollbackAsync(preview));
+        Assert.Equal("new", await File.ReadAllTextAsync(Path.Combine(installed.FullName, "Tree.glb")));
+        Assert.True(Assert.Single(await service.LoadHistoryAsync([target])).IsApplied);
+    }
+
+    [Fact]
     public async Task ReplacementRollbackRestoresPreviousImport()
     {
         using var temporary = new TemporaryDirectory();

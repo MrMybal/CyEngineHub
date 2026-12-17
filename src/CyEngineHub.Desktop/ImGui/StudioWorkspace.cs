@@ -61,7 +61,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             Gui.GetTextLineHeightWithSpacing() + Gui.GetStyle().ItemSpacing.Y + 1;
         Gui.BeginChild("sidebar-main", new(0, -footerHeight), ImGuiChildFlags.None);
         if (_logo is not null) { Gui.Image(new ImTextureRef { TexID = new ImTextureID((ulong)_image(_logo)) }, new(28)); Gui.SameLine(); }
-        Gui.BeginGroup(); Gui.TextUnformatted("CYENGINEHUB"); Gui.TextColored(ImGuiTheme.Accent, "STUDIO  /  V2"); Gui.EndGroup();
+        Gui.BeginGroup(); Gui.TextUnformatted("CYENGINEHUB"); Gui.TextColored(ImGuiTheme.AccentLabel, "STUDIO  /  V2"); Gui.EndGroup();
         Gui.TextDisabled(Value(_root, "ApplicationVersion"));
         if (_root is MainWindowViewModel updates)
         {
@@ -118,28 +118,32 @@ internal sealed unsafe partial class ImGuiWorkspace
             var engine = Flag(_root, "IsEngineDetailsVisible");
             ActionButton(_root, engine ? "< Moteurs" : "< Projets", engine ? "ShowEnginesCommand" : "ShowProjectsCommand"); Gui.SameLine();
         }
-        Gui.TextUnformatted(Value(_root, "HeaderTitle")); Gui.SameLine();
+        Gui.TextUnformatted(Value(_root, "HeaderTitle")); Record("header/title"); Gui.SameLine();
         ActionButton(_root, "?  F1", "ShowContextualDocumentationCommand");
         if (Gui.IsItemHovered()) Gui.SetTooltip("Open help for this screen / Aide de cet écran");
-        var available = Gui.GetContentRegionAvail().X;
+        var right = Gui.GetCursorScreenPos().X + Gui.GetContentRegionAvail().X;
+        var helpEnd = Gui.GetItemRectMax().X;
         var badges = ConnectionSettingsProviders.Where(provider => Flag(_root, "Is" + provider + "ConnectionEnabled")).Select(provider =>
         {
             var connected = provider is "Epic" or "Fab" ? Flag(_root, "IsDirectFabConnected") : provider == "Quixel" && Flag(_root, "IsQuixelConnected");
             var label = (provider == "Quixel" ? "MEGASCANS" : provider.ToUpperInvariant()) + (connected ? " · Connecté" : provider == "Git" ? " · Non vérifié" : " · À connecter");
             return (Provider: provider, Connected: connected, Label: label);
         }).ToArray();
-        var badgeWidth = badges.Sum(badge => Gui.CalcTextSize(badge.Label).X + Gui.GetStyle().FramePadding.X * 2 + Gui.GetStyle().ItemSpacing.X);
-        if (available > badgeWidth + Gui.CalcTextSize(Value(_root, "HeaderTitle")).X + 24) Gui.SameLine(Math.Max(Gui.GetCursorPosX(), available - badgeWidth));
-        else Gui.NewLine();
+        // Reserve the entire left group, including the back button and contextual help.
+        var spacing = Gui.GetStyle().ItemSpacing.X;
+        var badgeWidth = badges.Sum(badge => ButtonWidth(badge.Label) + spacing);
+        if (badges.Length > 0 && helpEnd + badgeWidth <= right)
+            Gui.SameLine(right - Gui.GetWindowPos().X - badgeWidth + spacing);
+        var firstBadge = true;
         foreach (var (provider, connected, label) in badges)
         {
-            if (Gui.GetContentRegionAvail().X < Gui.CalcTextSize(label).X + Gui.GetStyle().FramePadding.X * 2) Gui.NewLine();
+            if (!firstBadge && Gui.GetItemRectMax().X + spacing + ButtonWidth(label) <= right) Gui.SameLine();
+            firstBadge = false;
             ActionButton(_root, label, "Show" + provider + "ConnectionSettingsCommand", variant: connected ? CyUiVariant.Success : CyUiVariant.Secondary);
             Record("connection/" + provider + (connected ? "/connected" : "/disconnected"));
             if (Gui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) Gui.SetTooltip(Value(_root, provider == "Unity" ? "UnityStoreConnectionStatus" : provider + "ConnectionStatus"));
-            Gui.SameLine();
         }
-        Gui.NewLine(); Gui.Separator();
+        Gui.Separator();
         Gui.BeginChild("studio-page", new(0, 0), ImGuiChildFlags.None);
         var page = _document.Pages.FirstOrDefault(node => Visible(node, _root));
         if (page is not null)
@@ -191,10 +195,8 @@ internal sealed unsafe partial class ImGuiWorkspace
         foreach (var family in tabs)
         {
             var selected = Equals(UiBinding.Read(vm, "{Binding " + familyProperty + "}"), family);
-            if (selected) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            if (Gui.Button(family.Label)) { Set(vm, "{Binding " + familyProperty + "}", family); _selectedResource = null; }
+            if (ToggleButton(family.Label, selected)) { Set(vm, "{Binding " + familyProperty + "}", family); _selectedResource = null; }
             Record("family/" + family.Label);
-            if (selected) Gui.PopStyleColor();
             Gui.SameLine();
         }
         Gui.NewLine();
@@ -340,10 +342,8 @@ internal sealed unsafe partial class ImGuiWorkspace
         {
             if (i != 0) Gui.SameLine();
             var index = i;
-            if (vm.StorageOverviewTab == index) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            if (Gui.Button(labels[i])) Set(vm, "{Binding StorageOverviewTab}", index);
+            if (ToggleButton(labels[i], vm.StorageOverviewTab == index)) Set(vm, "{Binding StorageOverviewTab}", index);
             Record("storage-tab/" + labels[i]);
-            if (vm.StorageOverviewTab == index) Gui.PopStyleColor();
         }
         Gui.Separator();
         Gui.TextDisabled(vm.StorageMeasurementDate);
@@ -397,7 +397,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         Gui.TextDisabled(actions ? "ACTIONS · INSTALLATIONS / COMPILATIONS / ANALYSES" : "TÉLÉCHARGEMENTS");
         var right = Gui.GetCursorScreenPos().X + Gui.GetContentRegionAvail().X;
         if (!actions) ActionButton(vm, "Paramètres de téléchargement", "ShowDownloadSettingsCommand");
-        var options = $"{vm.DownloadConcurrency} transferts simultanés · {vm.EngineChunkConcurrency} connexions / moteur · {vm.AssetDownloadConnections} / Fab-Megascans";
+        var options = $"{vm.DownloadConcurrency} transferts simultanés · {vm.EngineChunkConcurrency} connexions / moteur · {vm.FabDownloadConnections} / Fab · {vm.QuixelDownloadConnections} / Megascans";
         if (!actions)
         {
             if (Gui.GetItemRectMax().X + Gui.GetStyle().ItemSpacing.X + Gui.CalcTextSize(options).X <= right) Gui.SameLine();

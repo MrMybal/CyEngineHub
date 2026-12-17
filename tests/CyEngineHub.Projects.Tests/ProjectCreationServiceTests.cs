@@ -12,6 +12,19 @@ public sealed class ProjectCreationServiceTests : IDisposable
 
     public ProjectCreationServiceTests() => Directory.CreateDirectory(_root);
 
+    [Theory]
+    [InlineData("godot-empty")]
+    [InlineData("unity-empty")]
+    [InlineData("cryengine-empty")]
+    public async Task OtherEnginesRecordTheirActualPreset(string presetId)
+    {
+        var service = new ProjectCreationService();
+        var preset = service.Presets.Single(item => item.Id == presetId);
+        var result = await service.CreateAsync(new(preset, "Fixture", _root, null, []));
+        var receipt = JsonSerializer.Deserialize<ProjectCreationReceipt>(await File.ReadAllTextAsync(result.ReceiptPath))!;
+        Assert.Equal(presetId, receipt.ProjectType);
+    }
+
     public static IEnumerable<object[]> UnrealProfileCases()
     {
         foreach (var profile in new ProjectCreationService().ConfigurationProfiles.Where(item => item.Engine == EngineFamily.Unreal))
@@ -31,6 +44,9 @@ public sealed class ProjectCreationServiceTests : IDisposable
             service.Presets.Single(item => item.Id == presetId), "QaProfile", _root, "5.6", [], profile));
         using var descriptor = JsonDocument.Parse(await File.ReadAllTextAsync(result.ProjectMarker));
         Assert.Equal("5.6", descriptor.RootElement.GetProperty("EngineAssociation").GetString());
+        var bytes = await File.ReadAllBytesAsync(result.ProjectMarker);
+        Assert.Equal((byte)'{', bytes[0]);
+        Assert.Equal(string.Empty, descriptor.RootElement.GetProperty("Description").GetString());
         if (profile.DisableEnginePluginsByDefault)
             Assert.True(descriptor.RootElement.GetProperty("DisableEnginePluginsByDefault").GetBoolean());
         var plugins = descriptor.RootElement.GetProperty("Plugins").EnumerateArray()
@@ -44,6 +60,53 @@ public sealed class ProjectCreationServiceTests : IDisposable
         }
         Assert.Equal(presetId == "unreal-cpp", File.Exists(Path.Combine(result.ProjectRoot, "Source", "QaProfile", "QaProfile.Build.cs")));
         Assert.True(File.Exists(result.ReceiptPath));
+    }
+
+    [Theory]
+    [InlineData("unreal-blueprint", "4.25")]
+    [InlineData("unreal-cpp", "5.6")]
+    public async Task EngineDefaultsOmitBothPluginKeysAndKeepIniAndModules(string presetId, string association)
+    {
+        var service = new ProjectCreationService();
+        var preset = service.Presets.Single(item => item.Id == presetId);
+        var profile = service.ConfigurationProfiles.Single(item => item.Id == "unreal-ue5-lite");
+        var pack = new ProjectFeaturePack("pack", "Pack", "", ["FromPack"], ["DisabledByPack"],
+            [new("DefaultGame.ini", "Fixture", "KeepSetting", "True")]);
+        var result = await service.CreateAsync(new(preset, "EngineDefaults", _root, association, ["ManualPlugin"],
+            profile, ["ManualDisabled"], FeaturePacks: [pack], UseEnginePluginDefaults: true));
+
+        using var descriptor = JsonDocument.Parse(await File.ReadAllTextAsync(result.ProjectMarker));
+        Assert.False(descriptor.RootElement.TryGetProperty("Plugins", out _));
+        Assert.False(descriptor.RootElement.TryGetProperty("DisableEnginePluginsByDefault", out _));
+        Assert.Equal(association, descriptor.RootElement.GetProperty("EngineAssociation").GetString());
+        Assert.Equal(preset.IsCodeProject ? 1 : 0, descriptor.RootElement.GetProperty("Modules").GetArrayLength());
+        var game = await File.ReadAllTextAsync(Path.Combine(result.ProjectRoot, "Config", "DefaultGame.ini"));
+        Assert.Contains("KeepSetting=True", game, StringComparison.Ordinal);
+        var engine = await File.ReadAllTextAsync(Path.Combine(result.ProjectRoot, "Config", "DefaultEngine.ini"));
+        Assert.Contains("r.Nanite.ProjectEnabled=False", engine, StringComparison.Ordinal);
+        var receipt = JsonSerializer.Deserialize<ProjectCreationReceipt>(await File.ReadAllTextAsync(result.ReceiptPath))!;
+        Assert.Equal(preset.IsCodeProject ? "C++" : "Blueprint", receipt.ProjectType);
+        Assert.True(receipt.UseEnginePluginDefaults);
+        Assert.Empty(receipt.EnabledPlugins);
+        Assert.Empty(receipt.DisabledPlugins);
+        Assert.True(profile.DisableEnginePluginsByDefault);
+        Assert.NotEmpty(profile.EnabledPlugins);
+    }
+
+    [Fact]
+    public async Task EngineDefaultsSurviveImplicitStandardProfileAndPluginScaffolding()
+    {
+        var service = new ProjectCreationService();
+        var preset = service.Presets.Single(item => item.Id == "unreal-blueprint");
+        var result = await service.CreateAsync(new(preset, "Defaults", _root, "4.25", [],
+            PostCreationScripts: [new(UnrealCreatePluginPostCreationScript.ScriptId,
+                new Dictionary<string, string> { ["pluginName"] = "ExamplePlugin" })],
+            UseEnginePluginDefaults: true));
+
+        Assert.True(File.Exists(Path.Combine(result.ProjectRoot, "Plugins", "ExamplePlugin", "ExamplePlugin.uplugin")));
+        using var descriptor = JsonDocument.Parse(await File.ReadAllTextAsync(result.ProjectMarker));
+        Assert.False(descriptor.RootElement.TryGetProperty("Plugins", out _));
+        Assert.False(descriptor.RootElement.TryGetProperty("DisableEnginePluginsByDefault", out _));
     }
 
     [Fact]

@@ -101,10 +101,14 @@ public sealed partial class MainWindowViewModel
         catch (Exception exception) { DownloadQueueStatus = "Téléchargement non terminé : " + exception.Message; }
     }
 
-    private bool HasStoredVariant(RemoteFabAsset asset, RemoteFabProjectVersion version) => _fabStoredDownloads.Any(item =>
-        item.AssetId == asset.AssetId && item.Source.Equals(NormalizeAssetSource(asset), StringComparison.OrdinalIgnoreCase)
-        && item.ArtifactId == version.ArtifactId && Directory.Exists(item.Path)
-        && !string.IsNullOrEmpty(item.ManifestPath) && File.Exists(item.ManifestPath));
+    private bool IsDownloadIndexed(SavedLibraryDownload entry, DirectFabDownloadResult result) =>
+        _fabStoredDownloads.Any(item => IsStoredDownloadForAsset(item, entry.Asset.AssetId, NormalizeAssetSource(entry.Asset)) &&
+            item.ArtifactId == entry.Version.ArtifactId && SameWorkspaceKey(item.Path, result.DestinationDirectory));
+
+    private static bool HasMatchingResult(SavedLibraryDownload entry, DirectFabDownloadResult result) =>
+        result.CompletedAt >= entry.CreatedAt && result.AssetId == entry.Asset.AssetId &&
+        !string.IsNullOrEmpty(result.ManifestPath) && LibraryPackageIdentity.Matches(result.DestinationDirectory,
+            result.ManifestPath, NormalizeAssetSource(entry.Asset), entry.Asset.AssetId, entry.Version.ArtifactId);
 
     private async Task ResumeLibraryDownloadsAsync(bool includeFailed)
     {
@@ -113,19 +117,23 @@ public sealed partial class MainWindowViewModel
         foreach (var pair in DownloadJournal.Read().OrderBy(item => item.Value.CreatedAt))
         {
             var entry = pair.Value;
-            if (entry.State == "Completed" && entry.Result is { } completedResult && !HasStoredVariant(entry.Asset, entry.Version)
-                && Directory.Exists(completedResult.DestinationDirectory) && File.Exists(completedResult.ManifestPath))
-                await SaveStoredFabDownloadAsync(entry.Asset, new(entry.Version, false), completedResult).ConfigureAwait(true);
-            if (entry.State != "Pending" && !(includeFailed && entry.State == "Failed")) continue;
-            if (!IsMarketplaceAvailable(NormalizeAssetSource(entry.Asset))) { skipped++; continue; }
-            if (entry.Result is { } result && Directory.Exists(result.DestinationDirectory) && File.Exists(result.ManifestPath))
+            // Only a result recorded for this request can finish it. Older local versions may coexist.
+            if (entry.State != "Completed" && entry.State != "Pending" && !(includeFailed && entry.State == "Failed")) continue;
+            if (entry.Result is { } result)
             {
-                await SaveStoredFabDownloadAsync(entry.Asset, new(entry.Version, false), result).ConfigureAwait(true);
-                DownloadJournal.Upsert(pair.Key, entry with { State = "Completed" });
-                continue;
+                var indexed = IsDownloadIndexed(entry, result);
+                if (indexed && entry.State == "Completed") continue;
+                if (HasMatchingResult(entry, result))
+                {
+                    if (!indexed)
+                        await SaveStoredFabDownloadAsync(entry.Asset, new(entry.Version, false), result).ConfigureAwait(true);
+                    if (entry.State != "Completed") DownloadJournal.Upsert(pair.Key, entry with { State = "Completed" });
+                    continue;
+                }
             }
-            if (HasStoredVariant(entry.Asset, entry.Version))
-            { DownloadJournal.Upsert(pair.Key, entry with { State = "Completed" }); continue; }
+            // Never fetch a completed package again just because it has since been deleted.
+            if (entry.State == "Completed") continue;
+            if (!IsMarketplaceAvailable(NormalizeAssetSource(entry.Asset))) { skipped++; continue; }
             var completion = DownloadSelectedFabVersionsAsync(FabInstallDestination.Library, entry.Asset,
                 [new(entry.Version, true)], resumedEntry: entry);
             if (completion.IsFaulted) await completion.ConfigureAwait(true);
@@ -156,7 +164,9 @@ public sealed partial class MainWindowViewModel
         foreach (var entry in prepared)
         {
             var id = DurableDownloadId(entry.Asset, entry.Version);
-            if (existing.ContainsKey(id) || HasStoredVariant(entry.Asset, entry.Version)) continue;
+            if (existing.TryGetValue(id, out var saved) &&
+                (saved.State != "Completed" || saved.CreatedAt >= entry.CreatedAt ||
+                 saved.Result is { } result && HasMatchingResult(entry, result))) continue;
             DownloadJournal.Upsert(id, entry);
         }
         DownloadQueueStatus = "Sauvegarde importée. Cliquez sur Reprendre pour lancer les téléchargements manquants.";

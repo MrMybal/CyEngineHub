@@ -11,14 +11,8 @@ internal sealed unsafe partial class ImGuiWorkspace
     private void ViewModeIconButton(string id, int mode, bool selected, Action activate, bool enabled = true)
     {
         Gui.BeginDisabled(!enabled);
-        if (selected)
-        {
-            Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            Gui.PushStyleColor(ImGuiCol.ButtonHovered, ImGuiTheme.Selected);
-            Gui.PushStyleColor(ImGuiCol.ButtonActive, ImGuiTheme.Primary);
-        }
         var size = ViewModeButtonSize();
-        if (Gui.Button("###view-mode-" + id, new(size))) _actions.Enqueue(activate);
+        if (ToggleButton("###view-mode-" + id, selected, new(size))) _actions.Enqueue(activate);
         Record("view-mode-icon/" + id);
         var min = Gui.GetItemRectMin();
         var max = Gui.GetItemRectMax();
@@ -65,7 +59,6 @@ internal sealed unsafe partial class ImGuiWorkspace
         }
         if (selected) draw.AddRect(min, max, Gui.ColorConvertFloat4ToU32(ImGuiTheme.Accent), 3 * UiScale);
         draw.PopClipRect();
-        if (selected) Gui.PopStyleColor(3);
         Gui.EndDisabled();
         if (Gui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {

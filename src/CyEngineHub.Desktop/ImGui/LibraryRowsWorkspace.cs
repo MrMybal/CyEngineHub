@@ -75,7 +75,6 @@ internal sealed unsafe partial class ImGuiWorkspace
         if (Gui.IsItemClicked(ImGuiMouseButton.Right)) RequestItemContext(item, command);
         if (IsItemSelected(item))
         {
-            Gui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, Gui.ColorConvertFloat4ToU32(ImGuiTheme.Rgb(0x815022)));
             Record("selection/row/" + id);
             Record("selection/item/" + MainWindowViewModel.ResourceIdentity(item));
         }

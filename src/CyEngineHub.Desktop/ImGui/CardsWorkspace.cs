@@ -147,7 +147,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             Gui.TextColored(Color(asset, "{Binding UpdateForeground}", ImGuiTheme.Muted), Elide(asset.UpdateLabel, Gui.GetContentRegionAvail().X));
             if (Gui.IsItemHovered()) Gui.SetTooltip(asset.UpdateLabel);
         }
-        Gui.TextColored(ImGuiTheme.Accent, Elide(asset.CategoryLabel, Gui.GetContentRegionAvail().X));
+        Gui.TextColored(ImGuiTheme.AccentLabel, Elide(asset.CategoryLabel, Gui.GetContentRegionAvail().X));
         Gui.TextDisabled(Elide(asset.AcquisitionLabel, Gui.GetContentRegionAvail().X));
         var footerY = height - Gui.GetStyle().WindowPadding.Y - Gui.GetFrameHeight() - 1;
         Gui.BeginChild("versions", new(0, Gui.GetTextLineHeightWithSpacing() * 2), ImGuiChildFlags.None,
@@ -182,10 +182,14 @@ internal sealed unsafe partial class ImGuiWorkspace
         var actionsMin = Gui.GetCursorScreenPos();
         ActionButton(asset, "Fiche", "OpenDetailsCommand"); Gui.SameLine();
         ActionButton(asset, "Web", "OpenListingCommand"); Gui.SameLine();
-        ActionButton(asset, "DL", "DownloadCommand");
+        var remainingWidth = Gui.GetContentRegionAvail().X;
+        var spacing = Gui.GetStyle().ItemSpacing.X * 2;
+        var fullWidth = ButtonWidth("Télécharger") + ButtonWidth("Installer") + ButtonWidth("+") + spacing;
+        ActionButton(asset, fullWidth <= remainingWidth ? "Télécharger" : "DL", "DownloadCommand");
         if (Gui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) Gui.SetTooltip("Choisir les versions à télécharger");
         Gui.SameLine(); ActionButton(asset, "Installer", "OpenInstallCommand");
         Gui.SameLine(); ActionButton(asset, "+", "OpenCollectionsCommand");
+        if (Gui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) Gui.SetTooltip("Gérer les collections de cet élément");
         var actionsMax = Gui.GetItemRectMax();
         CardInteraction(asset, "asset/" + asset.Asset.AssetId, new(actionsMin.X, actionsMin.Y, actionsMax.X, actionsMax.Y), () => SelectItem(asset), IsItemSelected(asset));
         if (IsItemSelected(asset)) Elements["card/selected/asset/" + asset.Asset.AssetId] = Elements.GetValueOrDefault("card/body/asset/" + asset.Asset.AssetId);
@@ -300,7 +304,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             CardTitle(ResourceName(item), 2);
             if (official) Record("official-engine/" + Value(item, "Path"));
             Record("row/" + ResourceName(item));
-            Gui.TextColored(official ? ImGuiTheme.Success : ImGuiTheme.Accent, (official ? "OFFICIEL EPIC · " : "") + ResourceVersion(item) + (engines ? "" : " · " + ResourceType(item)));
+            Gui.TextColored(official ? ImGuiTheme.Success : ImGuiTheme.AccentLabel, (official ? "OFFICIEL EPIC · " : "") + ResourceVersion(item) + (engines ? "" : " · " + ResourceType(item)));
             Gui.TextDisabled(Elide(Value(item, "Path"), Gui.GetContentRegionAvail().X));
             if (Gui.IsItemHovered()) Gui.SetTooltip(Value(item, "Path"));
             if (item is EngineDownloadCardViewModel pending)

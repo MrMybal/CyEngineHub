@@ -31,8 +31,9 @@ public sealed record MarketplaceCompressionOptionViewModel(
     string Label,
     string Description)
 {
-    public static IReadOnlyList<MarketplaceCompressionOptionViewModel> ZipOptions { get; } =
-        MarketplaceCompressionChoice.ZipOptions.Select(option => new MarketplaceCompressionOptionViewModel(
+    public string DisplayLabel => MarketplaceCompressionChoice.Format(StorageMode.ToString(), Label);
+    public static IReadOnlyList<MarketplaceCompressionOptionViewModel> AllOptions { get; } =
+        MarketplaceCompressionChoice.AllOptions.Select(option => new MarketplaceCompressionOptionViewModel(
             Enum.Parse<LibraryPackageStorageMode>(option.StorageMode), option.Label, option.Description)).ToArray();
 }
 
@@ -1429,8 +1430,8 @@ public sealed class LibraryFacetOptionViewModel : ObservableObject
 
 public sealed class FabInstallVersionOptionViewModel : ObservableObject
 {
-    private string _localSourceNotice = string.Empty;
-    public string LocalSourceNotice { get => _localSourceNotice; set => SetProperty(ref _localSourceNotice, value); }
+    public string LocalSourceNotice { get; init; } = string.Empty;
+    public IBrush LocalSourceForeground { get; init; } = Brushes.LightGray;
     private bool _isSelected;
     private string _compatibilityNotice = string.Empty;
 
@@ -1568,6 +1569,14 @@ public sealed class FabInstallTargetOptionViewModel : ObservableObject
     private bool _isVisible = true;
     private bool _isScriptConfigurationVisible;
     private FabInstallationScriptOptionViewModel? _selectedInstallationScript;
+    private bool _installationMethodEdited;
+    private bool _packNeedsConversion;
+    private bool _mixedPackMethods;
+    internal bool UseMixedPackMethods => _mixedPackMethods && !_installationMethodEdited && IsUsingVersionBridge;
+    internal IReadOnlyDictionary<string, string>? SavedDirectPackOptions =>
+        _savedScriptId == UnrealContentPackInstallationScript.ScriptId ? _savedScriptOptions : null;
+    private readonly string? _savedScriptId;
+    private readonly IReadOnlyDictionary<string, string>? _savedScriptOptions;
 
     public FabInstallTargetOptionViewModel(
         string id,
@@ -1603,6 +1612,8 @@ public sealed class FabInstallTargetOptionViewModel : ObservableObject
             openScriptConfiguration?.Invoke(this));
         AvailableInstallationScripts = new ObservableCollection<FabInstallationScriptOptionViewModel>(
             installationScripts.Select(script => new FabInstallationScriptOptionViewModel(script.Descriptor)));
+        _savedScriptId = selectedInstallationScriptId;
+        _savedScriptOptions = installationConfiguration;
         _selectedInstallationScript = AvailableInstallationScripts.FirstOrDefault(script =>
                                           string.Equals(
                                               script.Id,
@@ -1617,7 +1628,7 @@ public sealed class FabInstallTargetOptionViewModel : ObservableObject
     public string Kind { get; }
     public string Path { get; }
     public string EngineVersion { get; }
-    public bool IsCompatible { get; }
+    public bool IsCompatible { get; private set; }
     public bool IgnoresEngineCompatibility { get; }
     public LibraryPackageContentKind ContentKind { get; }
     public bool CanUseVersionBridge => IsProject && AvailableInstallationScripts.Any(script =>
@@ -1631,9 +1642,10 @@ public sealed class FabInstallTargetOptionViewModel : ObservableObject
         StringComparison.OrdinalIgnoreCase);
     public string CompatibilityLabel => IgnoresEngineCompatibility
         ? "Megascans · toute version"
+        : UseMixedPackMethods ? "Conversion partielle"
         : IsCompatible
         ? "Compatible"
-        : CanUseVersionBridge
+        : CanUseVersionBridge && (ContentKind != LibraryPackageContentKind.ContentPack || _packNeedsConversion)
             ? "Conversion à vérifier"
             : "Compatibilité à vérifier";
     public ProjectCardViewModel? Project { get; }
@@ -1646,8 +1658,9 @@ public sealed class FabInstallTargetOptionViewModel : ObservableObject
     public bool HasInstallationConfiguration => InstallationConfiguration.Count > 0;
     public string InstallationScriptSummary => SelectedInstallationScript?.Description
                                                ?? "Aucun script compatible avec ce type de contenu.";
-    public string InstallationScriptEngineVersionLabel =>
-        $"Version utilisée par le script : Unreal Engine {EngineVersion}";
+    public string InstallationScriptEngineVersionLabel => UseMixedPackMethods
+        ? $"UE {EngineVersion} · Conversion des variantes plus récentes uniquement"
+        : $"Version utilisée par le script : Unreal Engine {EngineVersion}";
     public ICommand OpenInstallationConfigurationCommand { get; }
 
     public FabInstallationScriptOptionViewModel? SelectedInstallationScript
@@ -1655,15 +1668,48 @@ public sealed class FabInstallTargetOptionViewModel : ObservableObject
         get => _selectedInstallationScript;
         set
         {
-            if (SetProperty(ref _selectedInstallationScript, value))
-            {
-                RebuildInstallationConfiguration(null);
-                OnPropertyChanged(nameof(HasInstallationConfiguration));
-                OnPropertyChanged(nameof(InstallationScriptSummary));
-                OnPropertyChanged(nameof(IsUsingVersionBridge));
-                _scriptSettingsChanged?.Invoke(this);
-            }
+            if (SetInstallationScript(value, null)) MarkInstallationMethodEdited();
         }
+    }
+
+    private void MarkInstallationMethodEdited()
+    {
+        _installationMethodEdited = true;
+        OnPropertyChanged(nameof(CompatibilityLabel));
+        OnPropertyChanged(nameof(InstallationScriptEngineVersionLabel));
+        _scriptSettingsChanged?.Invoke(this);
+    }
+
+    private bool SetInstallationScript(FabInstallationScriptOptionViewModel? value, IReadOnlyDictionary<string, string>? options)
+    {
+        if (!SetProperty(ref _selectedInstallationScript, value, nameof(SelectedInstallationScript))) return false;
+        RebuildInstallationConfiguration(options);
+        OnPropertyChanged(nameof(HasInstallationConfiguration));
+        OnPropertyChanged(nameof(InstallationScriptSummary));
+        OnPropertyChanged(nameof(IsUsingVersionBridge));
+        return true;
+    }
+
+    internal void UpdatePackRecommendation(bool matches, bool needsConversion, bool mixed)
+    {
+        IsCompatible = matches;
+        _packNeedsConversion = needsConversion;
+        _mixedPackMethods = mixed;
+        OnPropertyChanged(nameof(IsCompatible));
+
+        // Stored choices are per project, not per asset. Reuse matching settings without
+        // applying a previous pack's downgrade to this one. Respect any choice in this dialog.
+        if (!_installationMethodEdited && SelectedInstallationScript?.Id is
+            (UnrealContentPackInstallationScript.ScriptId or UnrealVersionBridgeInstallationScript.ScriptId))
+        {
+            var id = needsConversion && CanUseVersionBridge
+                ? UnrealVersionBridgeInstallationScript.ScriptId : UnrealContentPackInstallationScript.ScriptId;
+            var method = AvailableInstallationScripts.FirstOrDefault(script => script.Id == id);
+            if (method is not null)
+                SetInstallationScript(method, string.Equals(id, _savedScriptId, StringComparison.OrdinalIgnoreCase) ? _savedScriptOptions : null);
+        }
+        OnPropertyChanged(nameof(CompatibilityLabel));
+        OnPropertyChanged(nameof(InstallationScriptEngineVersionLabel));
     }
 
     public bool IsScriptConfigurationVisible
@@ -1715,7 +1761,7 @@ public sealed class FabInstallTargetOptionViewModel : ObservableObject
             InstallationConfiguration.Add(new FabInstallationConfigurationOptionViewModel(
                 definition,
                 value,
-                () => _scriptSettingsChanged?.Invoke(this)));
+                MarkInstallationMethodEdited));
         }
     }
 }
@@ -1839,7 +1885,8 @@ public sealed class FabStoredDownloadViewModel : ObservableObject
         ? $"Dérivé de {SourceArtifactId ?? "une version locale"}"
         : "Version fournisseur";
     public string PackageSummary => $"{FormatPackageKind(PackageKind)} · {FormatStorageMode(StorageMode)}";
-    public bool IsCompressed => StorageMode.StartsWith("Zip", StringComparison.OrdinalIgnoreCase);
+    public bool IsCompressed => StorageMode.StartsWith("Zip", StringComparison.OrdinalIgnoreCase) &&
+        !StorageMode.Equals("ZipStore", StringComparison.OrdinalIgnoreCase);
     public string RawSizeLabel => $"Non compressé : {RawSize}";
     public string StoredSizeLabel =>
         $"{(IsCompressed ? "Compressé" : "Stocké")} : {StoredSize}{FormatSavings()}";
@@ -1873,7 +1920,7 @@ public sealed class FabStoredDownloadViewModel : ObservableObject
 
     private static string FormatStorageMode(string value) => value switch
     {
-        "ZipStore" => "ZIP stockage",
+        "ZipStore" => "ZIP sans compression",
         "ZipFastest" => "ZIP rapide",
         "ZipBalanced" => "ZIP moyen",
         "ZipHigh" => "ZIP élevé",
@@ -3229,7 +3276,7 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
         }
     }
 
-    public string LocalStatusLabel => IsStoredLocally ? "✓ LOCAL" : "○ DISTANT";
+    public string LocalStatusLabel => IsStoredLocally ? "En local" : "À télécharger";
 
     public IBrush LocalStatusForeground => IsStoredLocally ? Brushes.LightGreen : Brushes.Gray;
 

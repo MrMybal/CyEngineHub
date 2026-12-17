@@ -4,7 +4,7 @@ title: Create and open projects
 description: Choose Blueprint or C++, select a folder and follow initial setup.
 section: Engines and projects
 order: 5
-revision: 3
+revision: 5
 kind: guide
 previous: engines
 next: builds#build-a-project
@@ -28,6 +28,19 @@ Use Projects → New project. The Unreal creator has Project & profile, Features
 ```diagram
 {"type":"flow","title":"Project creation and initial setup","nodes":[{"id":"step-0","label":"Validate name, parent folder and exact engine","x":20,"y":20,"width":648},{"id":"step-1","label":"Write project descriptor, source/configuration and requested plugin template","x":20,"y":130,"width":648},{"id":"step-2","label":"Generate project files for C++","x":20,"y":240,"width":648},{"id":"step-3","label":"Queue initial editor build when required","x":20,"y":350,"width":648},{"id":"step-4","label":"Open the new project sheet; follow setup/build progress","x":20,"y":460,"width":648}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"Project-file generation and the initial editor build apply to C++ projects. Check Actions before opening the finished project."}
 ```
+
+## Use the engine’s default plugins {#engine-plugin-defaults}
+
+In **Project & profile** or **Plugins**, select **Use engine defaults**. Unreal decides which plugins to load. CyEngineHub leaves both `Plugins` and `DisableEnginePluginsByDefault` out of the `.uproject` for Blueprint and C++ projects. This works even if the Standard profile requests a plugin such as `EnhancedInput` that your engine lacks.
+
+The profile, feature packs and manual edits still supply INI settings. While this option is on, their plugin selections are ignored. Clear the checkbox to restore those selections. If you also run the built-in Create plugin script, it creates the plugin files and leaves activation to Unreal.
+
+## If Create project is disabled {#repair-project-creation}
+
+1. Hover over **Create project**. The tooltip names the engine and the blocking issue. If CyEngineHub is still scanning plugins, wait for the scan to finish. If it finds none, check the selected installation and click **Scan again**.
+2. Hover over **Fix automatically** to review the proposed changes. For example, if the Standard profile requests `EnhancedInput` on an Unreal 4.25 installation that lacks it, the fix omits the plugin from this project. Apply the fix and check the message beside the button. **Undo fix** restores the previous choices. The saved profile and engine installation stay unchanged.
+3. If a selected feature or another plugin requires the missing plugin, review **Features** and **Plugins**. Deselect the feature if you can work without it, or select an engine that provides the dependency. For an INI error, use **View INI error** to open the affected file and correct the indicated line. Resetting that file discards its manual edits.
+4. Once the issue is resolved, click **Create project**. Applying a fix leaves the form open so you can check the settings first.
 
 ## After creation {#after-creation}
 

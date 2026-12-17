@@ -17,7 +17,7 @@ public sealed partial class UnrealCreatePluginPostCreationScript : IProjectPostC
     public ProjectPostCreationScriptDescriptor Descriptor { get; } = new(
         ScriptId,
         "Unreal · Créer un plugin",
-        "Crée un plugin dans le projet et l’active dans le fichier .uproject.",
+        "Crée un plugin local. Son activation est inscrite dans le .uproject sauf si vous utilisez les valeurs par défaut du moteur.",
         "CyEngineHub",
         [EngineFamily.Unreal],
         [
@@ -102,12 +102,13 @@ public sealed partial class UnrealCreatePluginPostCreationScript : IProjectPostC
                 JsonSerializer.Serialize(descriptor, JsonOptions),
                 cancellationToken)
             .ConfigureAwait(false);
-        await EnablePluginInProjectAsync(context.ProjectMarker, pluginName, cancellationToken)
-            .ConfigureAwait(false);
+        if (!context.UseEnginePluginDefaults)
+            await EnablePluginInProjectAsync(context.ProjectMarker, pluginName, cancellationToken)
+                .ConfigureAwait(false);
 
         return new ProjectPostCreationScriptResult(
             ScriptId,
-            $"Plugin {pluginName} créé et activé.",
+            context.UseEnginePluginDefaults ? $"Plugin {pluginName} créé. Unreal gère son activation." : $"Plugin {pluginName} créé et activé.",
             new Dictionary<string, string>
             {
                 ["plugin"] = Path.Combine("Plugins", pluginName, $"{pluginName}.uplugin"),

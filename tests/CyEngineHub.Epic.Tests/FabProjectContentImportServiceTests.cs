@@ -118,8 +118,10 @@ public sealed class FabProjectContentImportServiceTests
         Assert.Equal("ValidateRoots", exception.Operation);
     }
 
-    [Fact]
-    public async Task PrepareRejectsContentFromNewerEngineVersion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrepareRejectsContentFromNewerEngineVersion(bool utf16)
     {
         using var temporary = new TemporaryDirectory();
         var sourceRoot = Directory.CreateDirectory(Path.Combine(temporary.Path, "FabPack"));
@@ -130,7 +132,8 @@ public sealed class FabProjectContentImportServiceTests
         await File.WriteAllTextAsync(Path.Combine(sourceContent.FullName, "Asset.uasset"), "asset");
         var targetRoot = Directory.CreateDirectory(Path.Combine(temporary.Path, "Target"));
         var targetProject = Path.Combine(targetRoot.FullName, "Target.uproject");
-        await File.WriteAllTextAsync(targetProject, "{\"EngineAssociation\":\"5.5\"}");
+        await File.WriteAllTextAsync(targetProject, "{/* UE */ \"EngineAssociation\":\"5.5\",}",
+            utf16 ? System.Text.Encoding.Unicode : System.Text.Encoding.UTF8);
 
         var exception = await Assert.ThrowsAsync<FabContentOperationException>(
             () => new FabProjectContentImportService().PrepareAsync(
@@ -138,6 +141,142 @@ public sealed class FabProjectContentImportServiceTests
                 targetProject));
 
         Assert.Equal("ValidateCompatibility", exception.Operation);
+    }
+
+    private static async Task<(string Source, string Project, string Destination)> CreateReplacementAsync(string root)
+    {
+        var source = Directory.CreateDirectory(Path.Combine(root, "Pack", "Content")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(source, "Data.uasset"), "installed");
+        var target = Directory.CreateDirectory(Path.Combine(root, "Project", "Content")).FullName;
+        var project = Path.Combine(root, "Project", "Project.uproject");
+        await File.WriteAllTextAsync(project, "{}");
+        var destination = Path.Combine(target, "Data.uasset");
+        await File.WriteAllTextAsync(destination, "previous");
+        return (source, project, destination);
+    }
+
+    [Fact]
+    public async Task InvalidDescriptorIsNotTreatedAsAnUnknownVersion()
+    {
+        using var temporary = new TemporaryDirectory();
+        var (source, project, _) = await CreateReplacementAsync(temporary.Path);
+        await File.WriteAllTextAsync(project, "{invalid");
+        var error = await Assert.ThrowsAsync<FabContentOperationException>(() =>
+            new FabProjectContentImportService().PrepareAsync(source, project));
+        Assert.Equal("ValidateCompatibility", error.Operation);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task InterruptedImportKeepsBothOriginalFiles(int stopAfter)
+    {
+        using var temporary = new TemporaryDirectory();
+        var (source, project, destination) = await CreateReplacementAsync(temporary.Path);
+        var second = Path.Combine(Path.GetDirectoryName(destination)!, "Second.uasset");
+        await File.WriteAllTextAsync(second, "also previous");
+        await File.WriteAllTextAsync(Path.Combine(source, "Second.uasset"), "replacement");
+        var service = new FabProjectContentImportService();
+        var plan = await service.PrepareAsync(source, project);
+        using var stop = new CancellationTokenSource();
+        var progress = new SyncProgress(value =>
+        {
+            if (value.Completed == stopAfter) stop.Cancel();
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ExecuteAsync(plan, progress, stop.Token));
+        Assert.Equal("previous", await File.ReadAllTextAsync(destination));
+        Assert.Equal("also previous", await File.ReadAllTextAsync(second));
+        Assert.Empty(await service.LoadHistoryAsync([project]));
+    }
+
+    [Fact]
+    public async Task ReplayingImportDoesNotConsumeBackupOrInvalidateReceipt()
+    {
+        using var temporary = new TemporaryDirectory();
+        var (source, project, destination) = await CreateReplacementAsync(temporary.Path);
+        var service = new FabProjectContentImportService();
+        var plan = await service.PrepareAsync(source, project);
+        var result = await service.ExecuteAsync(plan);
+
+        await Assert.ThrowsAsync<FabContentOperationException>(() => service.ExecuteAsync(plan));
+        Assert.Equal("previous", await File.ReadAllTextAsync(Path.Combine(result.BackupDirectory!, "Data.uasset")));
+        await service.ExecuteRollbackAsync(await service.PrepareRollbackAsync(result.Receipt));
+        Assert.Equal("previous", await File.ReadAllTextAsync(destination));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task RollbackPreservesEditAfterPreflight(bool cancel, bool replacing)
+    {
+        using var temporary = new TemporaryDirectory();
+        var (source, project, destination) = await CreateReplacementAsync(temporary.Path);
+        if (!replacing) File.Delete(destination);
+        var service = new FabProjectContentImportService();
+        var result = await service.ExecuteAsync(await service.PrepareAsync(source, project));
+        var rollback = await service.PrepareRollbackAsync(result.Receipt);
+        using var stop = new CancellationTokenSource();
+        var progress = new SyncProgress(value =>
+        {
+            if (value.Completed != 1) return;
+            var timestamp = File.GetLastWriteTimeUtc(destination);
+            File.WriteAllText(destination, "new edits");
+            File.SetLastWriteTimeUtc(destination, timestamp);
+            if (cancel) stop.Cancel();
+        });
+
+        if (cancel)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ExecuteRollbackAsync(rollback, progress, stop.Token));
+        else
+            await Assert.ThrowsAsync<FabContentOperationException>(() => service.ExecuteRollbackAsync(rollback, progress, stop.Token));
+        Assert.Equal("new edits", await File.ReadAllTextAsync(destination));
+        if (replacing)
+            Assert.Equal("previous", await File.ReadAllTextAsync(Path.Combine(result.BackupDirectory!, "Data.uasset")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InterruptedRollbackRestoresOnlyUnchangedFilesAndRetainsRecoveryData(bool edit)
+    {
+        using var temporary = new TemporaryDirectory();
+        var (source, project, destination) = await CreateReplacementAsync(temporary.Path);
+        var service = new FabProjectContentImportService();
+        var result = await service.ExecuteAsync(await service.PrepareAsync(source, project));
+        var rollback = await service.PrepareRollbackAsync(result.Receipt);
+        using var stop = new CancellationTokenSource();
+        var progress = new SyncProgress(value =>
+        {
+            if (value.Completed != 2) return;
+            if (edit) File.WriteAllText(destination, "concurrent edit");
+            stop.Cancel();
+        });
+
+        if (edit)
+        {
+            var error = await Assert.ThrowsAsync<FabContentOperationException>(() => service.ExecuteRollbackAsync(rollback, progress, stop.Token));
+            var recovery = Path.Combine(temporary.Path, "Project", "Saved", "CyEngineHubFabRollbackStaging", rollback.Id.ToString("N"));
+            Assert.Contains(recovery, error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("installed", await File.ReadAllTextAsync(Path.Combine(recovery, "installed", "Data.uasset")));
+            Assert.Equal("concurrent edit", await File.ReadAllTextAsync(destination));
+        }
+        else
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ExecuteRollbackAsync(rollback, progress, stop.Token));
+            Assert.Equal("installed", await File.ReadAllTextAsync(destination));
+            await service.ExecuteRollbackAsync(await service.PrepareRollbackAsync(result.Receipt));
+            Assert.Equal("previous", await File.ReadAllTextAsync(destination));
+        }
+    }
+
+    private sealed class SyncProgress(Action<FabProjectImportProgress> report) : IProgress<FabProjectImportProgress>
+    {
+        public void Report(FabProjectImportProgress value) => report(value);
     }
 
     [Fact]

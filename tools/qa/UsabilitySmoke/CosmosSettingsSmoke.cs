@@ -56,10 +56,10 @@ partial class Program
             Check(ImGuiDiagnostics.Elements(window).Contains("cosmos-import/folder"), "Selecting a project exposes only its Cosmos import destination");
             Check(connector.SelectedCompressionOption.Label == "Ultra" && connector.Compression == "ZipUltra",
                 "Cosmos maps saved technical compression values to the shared marketplace labels");
-            Check(connector.CompressionOptions.Where(option => option.StorageMode != "Uncompressed")
+            Check(connector.CompressionOptions
                 .Select(option => (option.StorageMode, option.Label, option.Description))
                 .SequenceEqual(vm.MarketplaceCompressionOptions.Select(option => (option.StorageMode.ToString(), option.Label, option.Description))),
-                "Cosmos and Fab reuse exactly the same ZIP labels and descriptions");
+                "Cosmos and Fab offer the same folder and ZIP options");
             Check(connector.CompressionOptions.Any(option => option.StorageMode == "Uncompressed"),
                 "The existing uncompressed Cosmos storage mode remains available");
             var cosmosCombo = ImGuiDiagnostics.ElementBounds(window, "combo/SelectedCompressionOption");

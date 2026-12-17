@@ -69,6 +69,14 @@ static partial class Program
         var pane = ImGuiDiagnostics.ElementBounds(window, "pane/library/content");
         var updateAction = ImGuiDiagnostics.ElementBounds(window, "fab/check-updates");
         Check(updateAction.X >= pane.X && updateAction.Z <= pane.Z, "Fab update check wraps inside a narrow catalog header");
+        var help = ImGuiDiagnostics.ElementBounds(window, "action/ShowContextualDocumentationCommand");
+        var title = ImGuiDiagnostics.ElementBounds(window, "header/title");
+        foreach (var key in ImGuiDiagnostics.Elements(window).Where(key => key.StartsWith("connection/", StringComparison.Ordinal)))
+        {
+            var badge = ImGuiDiagnostics.ElementBounds(window, key);
+            Check((badge.Y >= Math.Max(help.W, title.W) || badge.X >= Math.Max(help.Z, title.Z)) && badge.Z <= window.Width,
+                key + " stays clear of the title and help button in a narrow window");
+        }
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "fab-update-narrow.png"));
         window.Width = 1280;
         await ImGuiDiagnostics.ClickAsync(window, "library-view/rows"); await ImGuiDiagnostics.FramesAsync(window, 4);

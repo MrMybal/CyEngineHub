@@ -8,15 +8,34 @@ namespace CyEngineHub.Desktop.ImGui;
 
 internal sealed unsafe partial class ImGuiWorkspace
 {
+    private static bool ToggleButton(string label, bool selected, Vector2 size = default)
+    {
+        if (!selected) return Gui.Button(label, size);
+        var fill = ImGuiTheme.Selected;
+        Gui.PushStyleColor(ImGuiCol.Button, fill);
+        Gui.PushStyleColor(ImGuiCol.ButtonHovered, Vector4.Lerp(fill, CyUiNative.Colour(CyUiRole.Text), .06f));
+        Gui.PushStyleColor(ImGuiCol.ButtonActive, fill);
+        var clicked = Gui.Button(label, size);
+        Gui.PopStyleColor(3);
+        var min = Gui.GetItemRectMin();
+        var max = Gui.GetItemRectMax();
+        var y = max.Y - UiScale;
+        Gui.GetWindowDrawList().AddLine(new(min.X + 2, y), new(max.X - 2, y), Gui.GetColorU32(ImGuiTheme.Accent), 2 * UiScale);
+        return clicked;
+    }
+
     private void DrawQuixelSubTabs(MainWindowViewModel vm)
     {
         foreach (var tab in new[] { (Id: "assets", Label: "Mes assets", Selected: vm.IsQuixelAssetsTabSelected, Command: "ShowQuixelAssetsTabCommand"),
                                     (Id: "collections", Label: "Collections", Selected: vm.IsQuixelCollectionsTabSelected, Command: "ShowQuixelCollectionsTabCommand") })
         {
-            if (tab.Selected) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            ActionButton(vm, tab.Label, tab.Command);
+            var command = UiBinding.Read(vm, "{Binding " + tab.Command + "}") as ICommand;
+            Gui.BeginDisabled(command?.CanExecute(null) != true);
+            if (ToggleButton(tab.Label, tab.Selected)) Execute(vm, "{Binding " + tab.Command + "}");
+            Record("action/" + tab.Command);
             Record("library-subtab/" + tab.Id);
-            if (tab.Selected) { Record("library-subtab-selected/" + tab.Id); Gui.PopStyleColor(); }
+            if (tab.Selected) Record("library-subtab-selected/" + tab.Id);
+            Gui.EndDisabled();
             Gui.SameLine();
         }
         Gui.TextDisabled("|"); Gui.SameLine();
@@ -33,27 +52,38 @@ internal sealed unsafe partial class ImGuiWorkspace
         var min = Gui.GetItemRectMin(); var max = Gui.GetItemRectMax();
         var draw = Gui.GetWindowDrawList();
         draw.PushClipRect(min, max, true);
-        draw.AddRectFilled(min, max, Gui.ColorConvertFloat4ToU32(selected ? ImGuiTheme.Selected : Gui.IsItemHovered() ? ImGuiTheme.Rgb(0x565656) : ImGuiTheme.Rgb(0x414141)), 3);
-        if (selected) draw.AddRectFilled(min, min + new Vector2(3 * UiScale, height), Gui.ColorConvertFloat4ToU32(ImGuiTheme.Accent));
+        var hovered = Gui.IsItemHovered();
+        var fill = selected ? ImGuiTheme.Selected : CyUiNative.Colour(hovered ? CyUiRole.Hover : CyUiRole.Raised);
+        draw.AddRectFilled(min, max, Gui.GetColorU32(fill), 3);
+        if (selected) draw.AddRectFilled(min, new Vector2(min.X + 3 * UiScale, max.Y), Gui.GetColorU32(ImGuiTheme.Accent));
+        if (Gui.IsItemFocused())
+        {
+            Record("section-focused/" + id);
+            draw.AddRect(min + Vector2.One, max - Vector2.One, Gui.GetColorU32(ImGuiCol.Text), 3, ImDrawFlags.None, UiScale);
+        }
         var text = min + new Vector2(9 * UiScale, 5 * UiScale);
-        draw.AddText(text, Gui.GetColorU32(ImGuiCol.Text), Elide(label, max.X - text.X - 4));
+        var foreground = Gui.GetColorU32(ImGuiCol.Text);
+        draw.AddText(text, foreground, Elide(label, max.X - text.X - 4));
         if (!string.IsNullOrEmpty(subtitle)) draw.AddText(text + new Vector2(0, Gui.GetTextLineHeightWithSpacing()),
-            Gui.ColorConvertFloat4ToU32(ImGuiTheme.Muted), Elide(subtitle, max.X - text.X - 4));
+            selected || hovered ? foreground : Gui.GetColorU32(ImGuiTheme.Muted), Elide(subtitle, max.X - text.X - 4));
         draw.PopClipRect();
     }
 
     private void DrawSection(MainWindowViewModel vm, UiNode page, bool settings)
     {
         // Persistent navigation and content have separate scroll regions, both full height.
-        Gui.BeginChild(settings ? "settings-navigation" : "library-sources", new((settings ? 220 : 185) * UiScale, 0), ImGuiChildFlags.Borders);
+        var compactSettings = settings && Gui.GetContentRegionAvail().X < 800 * UiScale;
+        var navigationWidth = settings ? compactSettings ? 155 : 220 : 185;
+        Gui.BeginChild(settings ? "settings-navigation" : "library-sources", new(navigationWidth * UiScale, 0), ImGuiChildFlags.Borders);
         Gui.TextDisabled(settings ? "PARAMÈTRES" : "SOURCES"); Gui.Separator();
         if (settings)
         {
             foreach (var category in vm.SettingsCategories)
             {
                 var current = category;
-                SectionTab("settings/" + category.Id, category.Label, category.Description,
+                SectionTab("settings/" + category.Id, category.Label, compactSettings ? "" : category.Description,
                     ReferenceEquals(vm.SelectedSettingsCategory, category), () => vm.SelectedSettingsCategory = current);
+                if (compactSettings && Gui.IsItemHovered()) TextTooltip(category.Description);
             }
         }
         else

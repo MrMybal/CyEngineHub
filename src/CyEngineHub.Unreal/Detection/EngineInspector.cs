@@ -34,10 +34,12 @@ public sealed class EngineInspector : IEngineInspector
             : new EngineVersion(build.MajorVersion, build.MinorVersion, build.PatchVersion);
         var type = DetectType(rootPath, candidate.Source);
         var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
-        var associationId = string.IsNullOrWhiteSpace(candidate.Identifier)
-            ? version.ToString()
-            : candidate.Identifier;
-        var displayName = string.IsNullOrWhiteSpace(candidate.DisplayName)
+        // Cached Epic entries may still carry a launcher product ID or a plugin name.
+        // Use the installed build for these only. Registry IDs for custom builds are opaque.
+        var epicManifest = version.IsKnown && candidate.Source == EpicManifestEngineDiscoverySource.SourceName;
+        var associationId = epicManifest ? $"{version.Major}.{version.Minor}" :
+            string.IsNullOrWhiteSpace(candidate.Identifier) ? version.ToString() : candidate.Identifier;
+        var displayName = epicManifest || string.IsNullOrWhiteSpace(candidate.DisplayName)
             ? version.IsKnown ? $"Unreal Engine {version.Major}.{version.Minor}" : Path.GetFileName(normalizedRoot)
             : candidate.DisplayName;
 

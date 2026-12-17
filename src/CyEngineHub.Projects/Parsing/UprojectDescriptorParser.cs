@@ -13,6 +13,27 @@ public sealed class UprojectDescriptorParser
         CommentHandling = JsonCommentHandling.Skip,
     };
 
+    // Unreal's version selector can save a descriptor with a UTF-16 BOM.
+    private static StreamReader OpenReader(Stream stream) =>
+        new(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+
+    public string? ReadEngineAssociation(Stream stream)
+    {
+        using var reader = OpenReader(stream);
+        using var document = ParseDocument(reader.ReadToEnd());
+        return ReadAssociation(document.RootElement);
+    }
+
+    private static string? ReadAssociation(JsonElement root) => GetString(root, "EngineAssociation");
+
+    private JsonDocument ParseDocument(string text)
+    {
+        var document = JsonDocument.Parse(text, _documentOptions);
+        if (document.RootElement.ValueKind == JsonValueKind.Object) return document;
+        document.Dispose();
+        throw new JsonException("Le descripteur Unreal doit contenir un objet JSON.");
+    }
+
     public async Task<UnrealProject> ParseAsync(
         string filePath,
         CancellationToken cancellationToken = default)
@@ -32,15 +53,13 @@ public sealed class UprojectDescriptorParser
                 FileShare.ReadWrite | FileShare.Delete,
                 16 * 1024,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
-            using var document = await JsonDocument.ParseAsync(
-                stream,
-                _documentOptions,
-                cancellationToken).ConfigureAwait(false);
+            using var reader = OpenReader(stream);
+            using var document = ParseDocument(await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false));
 
             var root = document.RootElement;
+            var association = ReadAssociation(root);
             var modules = ReadNames(root, "Modules");
             var plugins = ReadPlugins(root);
-            var association = GetString(root, "EngineAssociation");
             var issues = new List<string>();
             if (string.IsNullOrWhiteSpace(association))
             {
@@ -63,7 +82,7 @@ public sealed class UprojectDescriptorParser
                 issues,
                 DateTimeOffset.UtcNow);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or DecoderFallbackException)
         {
             throw new ProjectDescriptorException(
                 "The .uproject descriptor contains invalid JSON.",

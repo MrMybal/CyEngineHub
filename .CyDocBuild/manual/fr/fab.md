@@ -5,7 +5,7 @@ description: Connectez Epic/Fab, choisissez la bonne variante et vérifiez les m
 section: Assets et bibliothèques
 parent: library
 order: 9
-sourceRevision: 3
+sourceRevision: 4
 kind: guide
 previous: library
 next: downloads
@@ -23,6 +23,8 @@ Si le runtime manque ou qu’un SSO refuse le navigateur intégré, dépliez le 
 Le hub ne sauvegarde pas les mots de passe. Sa session directe utilise le stockage sécurisé Windows ; les profils web sont séparés du navigateur personnel. Aucun contrôle de compte, restriction fournisseur ou avertissement TLS n’est contourné. Reconnectez-vous lorsque le fournisseur expire/refuse la session.
 
 ## Télécharger la bonne variante {#download-the-intended-variant}
+
+Avant de confirmer **Supprimer toutes**, vérifiez le nombre de versions et les chemins affichés. Changer de produit ou actualiser la liste des versions ferme la confirmation. Si le manifeste d’un dossier présent est absent ou incohérent, le Hub bloque la suppression groupée.
 
 Actualisez My Library, ouvrez un produit et examinez versions/plateformes. Choisissez la variante Windows/source adaptée, pas une variante Mac de même nom. La réutilisation locale dépend de l’identité exacte asset/artefact et de fichiers utilisables, pas du titre seul. Si la version attendue manque, examinez chemin enregistré et variante avant d’accepter un nouveau transfert.
 

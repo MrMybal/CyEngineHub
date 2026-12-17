@@ -1,3 +1,4 @@
+using CyEngineHub.Core.Diagnostics;
 using System.Text.Json;
 
 namespace CyEngineHub.Unreal.Detection;
@@ -6,8 +7,11 @@ public sealed class EpicManifestEngineDiscoverySource : IEngineDiscoverySource
 {
     private readonly string _manifestDirectory;
 
-    public EpicManifestEngineDiscoverySource(string? commonApplicationData = null)
+    private readonly IAppLogger _logger;
+
+    public EpicManifestEngineDiscoverySource(string? commonApplicationData = null, IAppLogger? logger = null)
     {
+        _logger = logger ?? NullAppLogger.Instance;
         var programData = commonApplicationData
             ?? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         _manifestDirectory = Path.Combine(
@@ -18,7 +22,8 @@ public sealed class EpicManifestEngineDiscoverySource : IEngineDiscoverySource
             "Manifests");
     }
 
-    public string Name => "Epic manifests";
+    internal const string SourceName = "Epic manifests";
+    public string Name => SourceName;
 
     public async Task<IReadOnlyList<EngineCandidate>> DiscoverAsync(
         CancellationToken cancellationToken = default)
@@ -48,11 +53,15 @@ public sealed class EpicManifestEngineDiscoverySource : IEngineDiscoverySource
                     stream,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    throw new JsonException("Le manifeste Epic doit contenir un objet JSON.");
                 var installLocation = GetString(root, "InstallLocation");
                 var appName = GetString(root, "AppName");
+                // Installed add-ons (Fab, Quixel Bridge…) share the engine root and its Build.version.
+                // Discovery keeps the first candidate per path, so an add-on must never claim it.
                 if (string.IsNullOrWhiteSpace(installLocation) ||
-                    (appName?.StartsWith("UE_", StringComparison.OrdinalIgnoreCase) != true &&
-                     !File.Exists(Path.Combine(installLocation, "Engine", "Build", "Build.version"))))
+                    appName?.StartsWith("UE_", StringComparison.OrdinalIgnoreCase) != true ||
+                    !Version.TryParse(appName.AsSpan(3), out var version))
                 {
                     continue;
                 }
@@ -60,13 +69,14 @@ public sealed class EpicManifestEngineDiscoverySource : IEngineDiscoverySource
                 candidates.Add(new EngineCandidate(
                     installLocation,
                     Name,
-                    appName,
+                    $"{version.Major}.{version.Minor}",
                     GetString(root, "DisplayName")));
             }
             catch (Exception exception) when (
                 exception is IOException or UnauthorizedAccessException or JsonException)
             {
-                // A partially-written launcher manifest must not abort the whole refresh.
+                await _logger.WriteAsync(AppLogLevel.Warning, nameof(EpicManifestEngineDiscoverySource),
+                    $"Manifeste Epic ignoré · {Path.GetFileName(manifestPath)}", exception, cancellationToken).ConfigureAwait(false);
             }
         }
 

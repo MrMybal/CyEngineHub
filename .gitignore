@@ -9,6 +9,7 @@ artifacts/
 .CyDocBuild/node_modules/
 /Documentation/
 /dist/website/
+/out/v2.0.0-alpha.48.ancien/
 Data/
 *.db
 *.db-shm

@@ -3,10 +3,45 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using CyEngineHub.Desktop.ImGui;
 using CyEngineHub.Desktop.ViewModels;
+using SkiaSharp;
 
 static partial class Program
 {
     static bool CyUiOnly;
+
+    // Check the two lines separately on the actual composited background. An
+    // opaque syntax-highlight colour in place of CyUI's selection fails here.
+    static void CheckSectionContrast(Window window, SKBitmap bitmap, string id, string scenario)
+    {
+        static double Luminance(SKColor color)
+        {
+            static double Linear(double value) => value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
+            return .2126 * Linear(color.Red / 255d) + .7152 * Linear(color.Green / 255d) + .0722 * Linear(color.Blue / 255d);
+        }
+
+        var rect = ImGuiDiagnostics.ElementBounds(window, "section-tab/settings/" + id);
+        var scale = window.RenderScaling;
+        var left = (int)((rect.X + 8) * scale);
+        var right = (int)((rect.Z - 8) * scale);
+        var top = (int)((rect.Y + 4) * scale);
+        var mid = (int)((rect.Y + rect.W) * scale / 2);
+        var bottom = (int)((rect.W - 4) * scale);
+        var background = Luminance(bitmap.GetPixel(right, mid));
+        double LineContrast(int start, int end)
+        {
+            var peak = 1d;
+            for (int y = start; y < end; y++)
+                for (int x = left; x < right; x++)
+                {
+                    var value = Luminance(bitmap.GetPixel(x, y));
+                    peak = Math.Max(peak, (Math.Max(value, background) + .05) / (Math.Min(value, background) + .05));
+                }
+            return peak;
+        }
+        var title = LineContrast(top, mid);
+        var subtitle = LineContrast(mid, bottom);
+        Check(title >= 4.5 && subtitle >= 4.5, $"{scenario} {id} title {title:F2} and subtitle {subtitle:F2} reach 4.5:1");
+    }
 
     static async Task TestCyUiMigration(Window window, MainWindowViewModel vm)
     {
@@ -26,8 +61,23 @@ static partial class Program
                 await ImGuiDiagnostics.FramesAsync(window, 3);
                 Check(ImGuiDiagnostics.FontSize(window) > 10 && ImGuiDiagnostics.Elements(window).Contains("field/InterfaceTheme"),
                     $"CyUI theme {theme}, density {(compact ? "compact" : "comfortable")} renders on the GPU");
-                await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, $"cyui-{theme}-{compact}.png"));
+                await ImGuiDiagnostics.PointerGestureAsync(window, "section-tab/settings/marketplaces");
+                var path = Path.Combine(Output, $"cyui-{theme}-{compact}.png");
+                await ImGuiDiagnostics.CaptureAsync(window, path);
+                using var capture = SKBitmap.Decode(path);
+                CheckSectionContrast(window, capture, "appearance", theme + " selected");
+                CheckSectionContrast(window, capture, "marketplaces", theme + " hovered");
             }
+        vm.InterfaceTheme = "mid-grey"; vm.UseCompactInterface = true;
+        await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/marketplaces");
+        await ImGuiDiagnostics.KeyAsync(window, Key.Up);
+        Check(ImGuiDiagnostics.Elements(window).Contains("section-focused/settings/downloads") &&
+              ImGuiDiagnostics.Elements(window).Contains("section-selected/settings/marketplaces"),
+            "Keyboard focus moves to Downloads without changing the selected marketplace page");
+        var marketplacePath = Path.Combine(Output, "marketplaces-keyboard.png");
+        await ImGuiDiagnostics.CaptureAsync(window, marketplacePath);
+        using (var capture = SKBitmap.Decode(marketplacePath))
+            CheckSectionContrast(window, capture, "marketplaces", "Keyboard navigation with selected");
         vm.InterfaceTheme = "light-grey"; vm.UseCompactInterface = true;
         await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/project-profiles");
         vm.SelectedManagedProjectProfile = vm.ProjectCreationConfigurations.First(c => c.IsBuiltIn);

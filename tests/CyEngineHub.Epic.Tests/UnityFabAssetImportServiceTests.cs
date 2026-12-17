@@ -28,6 +28,30 @@ public sealed class UnityFabAssetImportServiceTests
     }
 
     [Fact]
+    public async Task RollbackRechecksBackupAfterPreview()
+    {
+        using var temporary = new TemporaryDirectory();
+        var source = Directory.CreateDirectory(Path.Combine(temporary.Path, "NaturePack"));
+        await File.WriteAllTextAsync(Path.Combine(source.FullName, "Tree.glb"), "new");
+        var project = await CreateUnityProjectAsync(temporary.Path);
+        var target = Directory.CreateDirectory(Path.Combine(project, "Assets", "CyEngineHubImports", "NaturePack"));
+        await File.WriteAllTextAsync(Path.Combine(target.FullName, "Tree.glb"), "old");
+        await File.WriteAllTextAsync(target.FullName + ".meta", "guid: folder");
+        var service = new UnityFabAssetImportService();
+
+        var import = await service.ExecuteAsync(await service.PrepareAsync(source.FullName, project));
+        Assert.Equal("new", await File.ReadAllTextAsync(Path.Combine(target.FullName, "Tree.glb")));
+        Assert.NotNull(import.Receipt.BackupDirectory);
+
+        var preview = await service.PrepareRollbackAsync(import.Receipt);
+        await File.WriteAllTextAsync(Path.Combine(import.Receipt.BackupDirectory!, "Tree.glb"), "changed after preview");
+
+        await Assert.ThrowsAsync<FabContentOperationException>(() => service.ExecuteRollbackAsync(preview));
+        Assert.Equal("new", await File.ReadAllTextAsync(Path.Combine(target.FullName, "Tree.glb")));
+        Assert.True(Assert.Single(await service.LoadHistoryAsync([project])).IsApplied);
+    }
+
+    [Fact]
     public async Task ReplacementRollbackRestoresPreviousImport()
     {
         using var temporary = new TemporaryDirectory();

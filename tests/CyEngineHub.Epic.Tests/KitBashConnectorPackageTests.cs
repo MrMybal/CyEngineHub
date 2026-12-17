@@ -15,7 +15,11 @@ public sealed class KitBashConnectorPackageTests : IDisposable
 
     [Theory]
     [InlineData(LibraryPackageStorageMode.Uncompressed)]
+    [InlineData(LibraryPackageStorageMode.ZipStore)]
     [InlineData(LibraryPackageStorageMode.ZipFastest)]
+    [InlineData(LibraryPackageStorageMode.ZipBalanced)]
+    [InlineData(LibraryPackageStorageMode.ZipHigh)]
+    [InlineData(LibraryPackageStorageMode.ZipUltra)]
     public async Task LocalKitKeepsDependenciesSourceIdentityAndOriginals(LibraryPackageStorageMode mode)
     {
         var source = Path.Combine(_root, "My.Kit");
@@ -27,6 +31,10 @@ public sealed class KitBashConnectorPackageTests : IDisposable
         using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(package.ManifestPath!));
         Assert.Equal(Id, manifest.RootElement.GetProperty("source").GetString());
         Assert.Equal("My.Kit", manifest.RootElement.GetProperty("title").GetString());
+        var folder = mode == LibraryPackageStorageMode.Uncompressed;
+        Assert.Equal(folder, File.Exists(Path.Combine(package.DestinationDirectory, "Models", "Tower.fbx")));
+        Assert.Equal(!folder, File.Exists(Path.Combine(package.DestinationDirectory, LibraryPackageService.ArchiveFileName)));
+        Assert.Equal(mode.ToString(), package.StorageMode);
         Assert.Equal("rawAsset", manifest.RootElement.GetProperty("contentKind").GetString());
         var extracted = Path.Combine(_root, "materialized");
         await DerivedLibraryPackageService.MaterializeAsync(package.DestinationDirectory, extracted, LibraryPackageContentKind.RawAsset);

@@ -70,6 +70,10 @@ static partial class Program
                 "Initial selection prefers the exact local platform variant, not a newer remote one");
             Check(vm.FabInstallVersions.Single(option => option.Version.ArtifactId == version.ArtifactId).LocalSourceNotice.Contains("aucun téléchargement", StringComparison.Ordinal),
                 "Local-source availability is explicit in the variant choices");
+            var remote = vm.FabInstallVersions.First(option => option.Version.ArtifactId != version.ArtifactId);
+            Check(remote.LocalSourceNotice.Contains("téléchargement nécessaire", StringComparison.Ordinal) &&
+                !Equals(remote.LocalSourceForeground, vm.FabInstallVersions.Single(option => option.IsSelected).LocalSourceForeground),
+                "A required download does not share the success colour of a verified local copy");
             var targets = vm.FabInstallTargets.ToArray();
             foreach (var target in targets)
             {

@@ -39,9 +39,9 @@ internal sealed unsafe partial class ImGuiWorkspace
     }
     private static void PushRowSelection()
     {
-        Gui.PushStyleColor(ImGuiCol.Header, ImGuiTheme.Rgb(0x815022));
-        Gui.PushStyleColor(ImGuiCol.HeaderHovered, ImGuiTheme.Rgb(0x976031));
-        Gui.PushStyleColor(ImGuiCol.HeaderActive, ImGuiTheme.Rgb(0xAA6A30));
+        Gui.PushStyleColor(ImGuiCol.Header, ImGuiTheme.Selection);
+        Gui.PushStyleColor(ImGuiCol.HeaderHovered, ImGuiTheme.Selection with { W = .14f });
+        Gui.PushStyleColor(ImGuiCol.HeaderActive, ImGuiTheme.Selection with { W = .32f });
     }
     private void ItemMenuCommand(string id, string label, object item, string command)
     {

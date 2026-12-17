@@ -40,7 +40,7 @@ public sealed partial class MainWindowViewModel
     public string ProjectCompositionIssues
     {
         get => _projectCompositionIssues;
-        private set { if (SetProperty(ref _projectCompositionIssues, value)) OnPropertyChanged(nameof(CanCreateProjectConfiguration)); }
+        private set => SetProperty(ref _projectCompositionIssues, value);
     }
     public bool IsProjectCreationPluginLoading
     {
@@ -49,19 +49,31 @@ public sealed partial class MainWindowViewModel
         {
             if (SetProperty(ref _isProjectCreationPluginLoading, value))
             {
-                OnPropertyChanged(nameof(CanCreateProjectConfiguration));
+                RefreshProjectCreationFeedback();
                 OnPropertyChanged(nameof(ManagedProjectProfileEngineSummary));
             }
         }
     }
-    public bool CanCreateProjectConfiguration => !IsUnrealProjectCreation ||
-        (SelectedProjectCreationEngine is not null && !IsProjectCreationPluginLoading &&
-         _projectCreationEnginePlugins.Length > 0 && ProjectCompositionIssues.Length == 0 &&
-         _projectIniPreviewError.Length == 0 && ProjectCreationIniDocuments.All(document => document.Error.Length == 0));
+    private bool _useEnginePluginDefaults;
+    public bool UseEnginePluginDefaults
+    {
+        get => IsUnrealProjectCreation && _useEnginePluginDefaults;
+        set
+        {
+            if (!SetProperty(ref _useEnginePluginDefaults, value)) return;
+            OnPropertyChanged(nameof(ProjectCreationPluginCompatibilitySummary));
+            RecomposeProjectConfiguration();
+        }
+    }
+
     public string ProjectCompositionSummary =>
         $"{SelectedProjectCreationConfiguration?.Name ?? "Sans profil"} · {ProjectCreationFeaturePacks.Count(pack => pack.IsSelected)} pack(s) · " +
-        $"{ProjectCreationPlugins.Count(plugin => plugin.IsActive)} plugins actifs, dépendances incluses · {ProjectCreationIniDocuments.Count} fichier(s) INI";
-    public string ProjectPluginPolicySummary => _effectiveProjectProfile?.DisableEnginePluginsByDefault == true
+        (UseEnginePluginDefaults ? "Plugins par défaut du moteur" :
+            $"{ProjectCreationPlugins.Count(plugin => plugin.IsActive)} plugins actifs, dépendances incluses") +
+        $" · {ProjectCreationIniDocuments.Count} fichier(s) INI";
+    public string ProjectPluginPolicySummary => UseEnginePluginDefaults
+        ? "Unreal choisit les plugins actifs. Les réglages INI du profil et des packs restent appliqués."
+        : _effectiveProjectProfile?.DisableEnginePluginsByDefault == true
         ? "Base minimale : plugins moteur désactivés par défaut. Seuls les choix explicites et leurs dépendances sont activés."
         : "Base moteur : les plugins activés par défaut restent hérités, sauf override du profil, des packs ou de vos choix.";
     public bool ProjectProfileDisableEnginePluginsByDefault
@@ -99,12 +111,8 @@ public sealed partial class MainWindowViewModel
             ProjectProfileDescription = "Plugins et réglages ajoutés par-dessus le profil.";
             OnPropertyChanged(nameof(CanDeleteSelectedProjectProfile));
         });
-        ResetProjectCompositionCommand = new RelayCommand(() =>
-        {
-            _manualProjectPlugins.Clear();
-            ProjectCreationIniDocuments.Clear();
-            RecomposeProjectConfiguration();
-        });
+        RepairProjectCreationCommand = new AsyncRelayCommand(RepairProjectCreationAsync, onError: ShowError);
+        ResetProjectCompositionCommand = new RelayCommand(ApplyProjectCreationPluginDefaults);
         ResetProjectIniDocumentCommand = new RelayCommand(() =>
         {
             if (SelectedProjectIniDocument is { } document) ProjectCreationIniDocuments.Remove(document);
@@ -124,7 +132,7 @@ public sealed partial class MainWindowViewModel
                 SelectedProjectIniDocument = document;
                 RecomposeProjectConfiguration();
             }
-            catch (ArgumentException exception) { ProjectCompositionIssues = exception.Message; }
+            catch (ArgumentException exception) { ShowError(exception); }
         });
         RebuildProjectFeaturePacks();
     }
@@ -140,11 +148,12 @@ public sealed partial class MainWindowViewModel
         _isRecomposingProject = true;
         try
         {
+            _appliedProjectRepair = new();
             ProjectCreationFeaturePacks.Clear();
             foreach (var pack in ProjectFeaturePacks.BuiltIn.Concat(_customProjectFeaturePacks)
                          .OrderBy(pack => order.GetValueOrDefault(pack.Id, int.MaxValue)))
             {
-                ProjectCreationFeaturePacks.Add(new(pack, RecomposeProjectConfiguration, OpenProjectFeaturePack, MoveProjectFeaturePack)
+                ProjectCreationFeaturePacks.Add(new(pack, OnProjectPacksChanged, OpenProjectFeaturePack, MoveProjectFeaturePack)
                     { IsSelected = selected.Contains(pack.Id), Order = ProjectCreationFeaturePacks.Count + 1 });
             }
         }
@@ -159,6 +168,12 @@ public sealed partial class MainWindowViewModel
         if (index < 0 || next < 0 || next >= ProjectCreationFeaturePacks.Count) return;
         ProjectCreationFeaturePacks.Move(index, next);
         for (var i = 0; i < ProjectCreationFeaturePacks.Count; i++) ProjectCreationFeaturePacks[i].Order = i + 1;
+        OnProjectPacksChanged();
+    }
+
+    private void OnProjectPacksChanged()
+    {
+        _appliedProjectRepair = new();
         RecomposeProjectConfiguration();
     }
 
@@ -169,7 +184,8 @@ public sealed partial class MainWindowViewModel
         profile = profile with { EnabledPlugins = profile.EnabledPlugins.Concat(
             SelectedProjectCreationPreset?.Preset.DefaultPlugins ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() };
         return ProjectConfigurationComposer.Compose(profile,
-            ProjectCreationFeaturePacks.Where(item => item.IsSelected).Select(item => item.Pack), _manualProjectPlugins);
+            ProjectCreationFeaturePacks.Where(item => item.IsSelected).Select(item => item.Pack), _manualProjectPlugins,
+            UseEnginePluginDefaults);
     }
 
     private void RecomposeProjectConfiguration()
@@ -178,7 +194,23 @@ public sealed partial class MainWindowViewModel
         _isRecomposingProject = true;
         try
         {
+            _blockingPlugin = null;
+            _blockingFeaturePack = null;
+            _pendingProjectRepair = new();
             _effectiveProjectProfile = ComposeProjectConfiguration();
+            if (UseEnginePluginDefaults)
+            {
+                // Keep the draft's choices intact for switching back. No inventory or dependency check
+                // is required to let the engine resolve its own defaults.
+                NewProjectPlugins = string.Empty;
+                NewProjectDisabledPlugins = string.Empty;
+                ProjectCompositionIssues = string.Empty;
+                RebuildProjectIniPreview();
+                OnPropertyChanged(nameof(ProjectPluginPolicySummary));
+                return;
+            }
+            if (_effectiveProjectProfile is not null && _appliedProjectRepair.HasChanges)
+                _effectiveProjectProfile = _appliedProjectRepair.Apply(_effectiveProjectProfile);
             var enabled = (_effectiveProjectProfile?.EnabledPlugins ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var disabled = (_effectiveProjectProfile?.DisabledPlugins ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             NewProjectPlugins = string.Join(", ", enabled);
@@ -197,22 +229,49 @@ public sealed partial class MainWindowViewModel
                 if (!visited.Add(name)) continue;
                 if (!inventory.TryGetValue(name, out var descriptor))
                 {
-                    if (inventory.Count > 0) issues.Add("Plugin absent : " + name);
+                    if (inventory.Count > 0 && enabled.Contains(name))
+                    {
+                        var pack = ProjectCreationFeaturePacks.FirstOrDefault(item => item.IsSelected &&
+                            item.Pack.EnabledPlugins.Contains(name, StringComparer.OrdinalIgnoreCase));
+                        if (pack is not null)
+                        {
+                            _blockingFeaturePack ??= pack.Name;
+                            issues.Add($"Le pack « {pack.Name} » exige {name}, absent du moteur.");
+                        }
+                        else
+                        {
+                            _blockingPlugin ??= name;
+                            issues.Add($"{name} est absent du moteur sélectionné.");
+                            if (_effectiveProjectProfile?.IsBuiltIn == true && !_manualProjectPlugins.ContainsKey(name))
+                                _pendingProjectRepair.Omit.Add(name);
+                        }
+                    }
                     continue;
                 }
                 foreach (var dependency in descriptor.Dependencies.Where(item => item.Enabled))
                 {
-                    if (dependency.Optional && !inventory.ContainsKey(dependency.Name)) continue;
-                    if (disabled.Contains(dependency.Name))
+                    if (dependency.Optional && (!inventory.ContainsKey(dependency.Name) || disabled.Contains(dependency.Name))) continue;
+                    dependencies.Add(dependency.Name);
+                    if (!inventory.ContainsKey(dependency.Name))
                     {
-                        issues.Add(name + " exige " + dependency.Name + ", explicitement désactivé.");
+                        _blockingPlugin ??= name;
+                        issues.Add($"{name} nécessite {dependency.Name}, absent du moteur.");
                         continue;
                     }
-                    dependencies.Add(dependency.Name);
+                    if (disabled.Contains(dependency.Name))
+                    {
+                        _blockingPlugin ??= dependency.Name;
+                        issues.Add($"{name} nécessite {dependency.Name}, actuellement désactivé.");
+                        if (!_manualProjectPlugins.ContainsKey(dependency.Name))
+                            _pendingProjectRepair.Restore.Add(dependency.Name);
+                        continue;
+                    }
                     if (active.Add(dependency.Name)) queue.Enqueue(dependency.Name);
                 }
             }
 
+            // Never omit a required dependency, even if the profile also listed it directly.
+            _pendingProjectRepair.Omit.ExceptWith(dependencies);
             var existing = ProjectCreationPlugins.ToDictionary(option => option.Name, StringComparer.OrdinalIgnoreCase);
             var options = new List<ProjectProfilePluginOptionViewModel>();
             foreach (var name in inventory.Keys.Concat(enabled).Concat(disabled).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -220,7 +279,8 @@ public sealed partial class MainWindowViewModel
             {
                 var plugin = inventory.GetValueOrDefault(name);
                 bool? state = _manualProjectPlugins.TryGetValue(name, out var manual) ? manual : null;
-                var origin = dependencies.Contains(name) ? "Dépendance d’un plugin actif" :
+                var origin = _appliedProjectRepair.Restore.Contains(name) ? "Correction automatique" :
+                    dependencies.Contains(name) ? "Dépendance d’un plugin actif" :
                     enabled.Contains(name) || disabled.Contains(name) ? "Profil / pack de fonctionnalités" :
                     _effectiveProjectProfile?.DisableEnginePluginsByDefault == true ? "Base minimale · désactivé" : "Valeur du moteur (héritée)";
                 if (existing.TryGetValue(name, out var retained) &&
@@ -238,6 +298,7 @@ public sealed partial class MainWindowViewModel
                 option.PropertyChanged += (_, args) =>
                 {
                     if (args.PropertyName != nameof(ProjectProfilePluginOptionViewModel.State) || _isRecomposingProject) return;
+                    _appliedProjectRepair.Restore.Remove(option.Name);
                     if (option.State.HasValue) _manualProjectPlugins[option.Name] = option.State.Value;
                     else _manualProjectPlugins.Remove(option.Name);
                     RecomposeProjectConfiguration();
@@ -263,9 +324,13 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(ProjectCreationOverriddenPluginCount));
             OnPropertyChanged(nameof(ProjectCompositionSummary));
             OnPropertyChanged(nameof(ProjectPluginPolicySummary));
-            OnPropertyChanged(nameof(CanCreateProjectConfiguration));
         }
-        catch (ArgumentException exception) { ProjectCompositionIssues = exception.Message; }
+        catch (ArgumentException exception)
+        {
+            _pendingProjectRepair = new();
+            ProjectCompositionIssues = exception.Message;
+            RefreshProjectCreationFeedback();
+        }
         finally { _isRecomposingProject = false; }
     }
 
@@ -283,7 +348,7 @@ public sealed partial class MainWindowViewModel
         catch (ArgumentException exception)
         {
             _projectIniPreviewError = exception.Message;
-            OnPropertyChanged(nameof(CanCreateProjectConfiguration));
+            RefreshProjectCreationFeedback();
             return;
         }
         var selected = SelectedProjectIniDocument?.FileName;
@@ -298,13 +363,13 @@ public sealed partial class MainWindowViewModel
         SelectedProjectIniDocument = ProjectCreationIniDocuments.FirstOrDefault(item => item.FileName == selected) ??
             ProjectCreationIniDocuments.FirstOrDefault();
         OnPropertyChanged(nameof(ProjectCompositionSummary));
-        OnPropertyChanged(nameof(CanCreateProjectConfiguration));
+        RefreshProjectCreationFeedback();
     }
 
     private void OnProjectIniEdited()
     {
         OnPropertyChanged(nameof(ProjectCompositionSummary));
-        OnPropertyChanged(nameof(CanCreateProjectConfiguration));
+        RefreshProjectCreationFeedback();
     }
 
     private async Task LoadProjectFeaturePacksAsync()

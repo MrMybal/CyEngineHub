@@ -14,15 +14,9 @@ internal sealed unsafe partial class ImGuiWorkspace
     {
         var width = Gui.CalcTextSize(label).X + Gui.GetStyle().FramePadding.X * 2;
         if (Gui.GetContentRegionAvail().X < width) Gui.NewLine();
-        if (selected)
-        {
-            Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            Gui.PushStyleColor(ImGuiCol.ButtonHovered, ImGuiTheme.Selected);
-            Gui.PushStyleColor(ImGuiCol.ButtonActive, ImGuiTheme.Selected);
-        }
-        if (Gui.Button(label + "###" + scope + id)) _actions.Enqueue(activate);
+        if (ToggleButton(label + "###" + scope + id, selected)) _actions.Enqueue(activate);
         Record("settings-subtab/" + scope + "/" + id);
-        if (selected) { Record("settings-subtab-selected/" + scope + "/" + id); Gui.PopStyleColor(3); }
+        if (selected) Record("settings-subtab-selected/" + scope + "/" + id);
         Gui.SameLine();
     }
     private void SettingNumber(MainWindowViewModel vm, string property, string label, int value, int min, int max)
@@ -46,8 +40,9 @@ internal sealed unsafe partial class ImGuiWorkspace
             ActionButton(model, openLabel, "OpenInventoryCommand");
             Record("marketplace-settings/open-inventory");
         }
-        Gui.TextWrapped("Chemins, quotas et ordre des bibliothèques : sauvegarde automatique après modification.");
-        Gui.TextWrapped(status);
+        Gui.TextWrapped(openInventory && status == "Paramètres chargés"
+            ? "Les modifications sont enregistrées automatiquement."
+            : status);
     }
 
     private bool DrawOrganizedSettings(MainWindowViewModel vm, UiNode page)
@@ -114,16 +109,21 @@ internal sealed unsafe partial class ImGuiWorkspace
                 {
                     var fab = _settingsMarket == "Fab";
                     SettingNumber(vm, fab ? "FabDownloadConnections" : "QuixelDownloadConnections", "Connexions simultanées par téléchargement (1–32)", fab ? vm.FabDownloadConnections : vm.QuixelDownloadConnections, 1, 32);
-                    Gui.TextWrapped("La limite globale de packs simultanés et la reprise automatique se règlent dans Téléchargements. Les transferts actifs ne sont pas interrompus.");
-                    ActionButton(vm, "Enregistrer les téléchargements", "SaveDownloadQueueSettingsCommand", true);
-                    Gui.TextWrapped(vm.DownloadQueueStatus); Gui.Separator();
+                    const string saveConnections = "Enregistrer les connexions";
+                    if (Gui.GetContentRegionAvail().X > Gui.GetItemRectSize().X + ButtonWidth(saveConnections) + Gui.GetStyle().ItemSpacing.X)
+                        Gui.SameLine();
+                    ActionButton(vm, saveConnections, "SaveDownloadQueueSettingsCommand");
+                    Gui.TextWrapped(vm.DownloadQueueStatus.StartsWith("Enregistré", StringComparison.Ordinal)
+                        ? vm.DownloadQueueStatus : "Limite globale et reprise dans Paramètres → Téléchargements.");
+                    Gui.Separator();
                 }
                 else Gui.TextWrapped("Le téléchargement authentifié Unity n’est pas encore disponible. Aucun réglage de connexion fictif n’est appliqué.");
                 if (card is not null) DrawNode(card, vm);
                 MarketplaceSettingsFooter(vm, "Enregistrer " + _settingsMarket,
                     _settingsMarket == "Fab" ? "SaveFabMarketplacePanelCommand" : _settingsMarket == "Megascans" ? "SaveQuixelMarketplacePanelCommand" : "SaveUnityMarketplacePanelCommand",
                     vm.MarketplaceStorageSaveStatus);
-                Gui.TextWrapped(vm.StatusMessage);
+                if (vm.StatusMessage.StartsWith("Paramètres " + _settingsMarket, StringComparison.Ordinal))
+                    Gui.TextWrapped(vm.StatusMessage);
             }
             else
             {

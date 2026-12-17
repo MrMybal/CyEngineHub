@@ -101,6 +101,20 @@ public sealed class ImGuiInterfaceTests
         Assert.Contains(advanced.Descendants(), node => UiBinding.Path(node["Text"]) == "NewProjectEngineAssociation" && node.Kind == "TextBlock");
     }
     [Fact]
+    public void ProjectCreatorExplainsDisabledCreationAndOffersTheCurrentRepair()
+    {
+        var nodes = UiDocument.Load("Main").Root.Descendants().ToArray();
+        var create = nodes.Single(node => UiBinding.Path(node["Command"]) == "CreateProjectCommand");
+        Assert.Equal("CanCreateProjectConfiguration", UiBinding.Path(create["IsEnabled"]));
+        Assert.Equal("CreateProjectToolTip", UiBinding.Path(create["ToolTip.Tip"]));
+        Assert.Contains(nodes, node => UiBinding.Path(node["Text"]) == "ProjectCreationNotice");
+        var repair = nodes.Single(node => UiBinding.Path(node["Command"]) == "RepairProjectCreationCommand");
+        Assert.Equal("HasProjectCreationAction", UiBinding.Path(repair["IsVisible"]));
+        Assert.Equal("ProjectCreationActionLabel", UiBinding.Path(repair["Content"]));
+        Assert.Equal("ProjectCreationActionHint", UiBinding.Path(repair["ToolTip.Tip"]));
+    }
+
+    [Fact]
     public void ProjectEngineSelectorsUseTheAliasLabelAndBothSelectedAndPerOptionTooltips()
     {
         var combos = UiDocument.Load("Main").Root.Descendants().Where(node => node.Kind == "ComboBox" &&

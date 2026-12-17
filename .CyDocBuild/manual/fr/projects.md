@@ -4,7 +4,7 @@ title: Créer et ouvrir des projets
 description: Choisissez Blueprint ou C++, un dossier et suivez la préparation initiale.
 section: Moteurs et projets
 order: 5
-sourceRevision: 3
+sourceRevision: 5
 kind: guide
 previous: engines
 next: builds#build-a-project
@@ -28,6 +28,19 @@ Utilisez Projets → Nouveau projet. La création Unreal comprend Projet & profi
 ```diagram
 {"type":"flow","title":"Création et préparation initiale du projet","nodes":[{"id":"step-0","label":"Valider nom, dossier parent et moteur précis","x":20,"y":20,"width":696},{"id":"step-1","label":"Écrire le descripteur, les sources/configurations et le template de plugin demandé","x":20,"y":130,"width":696},{"id":"step-2","label":"Générer les fichiers de projet pour C++","x":20,"y":240,"width":696},{"id":"step-3","label":"Mettre en file le build éditeur initial si nécessaire","x":20,"y":350,"width":696},{"id":"step-4","label":"Ouvrir la fiche du nouveau projet ; suivre préparation et compilation","x":20,"y":460,"width":696}],"edges":[{"from":"step-0","to":"step-1"},{"from":"step-1","to":"step-2"},{"from":"step-2","to":"step-3"},{"from":"step-3","to":"step-4"}],"description":"La génération des fichiers et la compilation initiale de l’éditeur concernent les projets C++. Vérifiez Actions avant d’ouvrir le projet terminé."}
 ```
+
+## Utiliser les plugins par défaut du moteur {#engine-plugin-defaults}
+
+Dans **Projet & profil** ou **Plugins**, cochez **Utiliser les valeurs par défaut du moteur**. Unreal décide quels plugins charger. Pour les projets Blueprint comme C++, CyEngineHub omet les champs `Plugins` et `DisableEnginePluginsByDefault` du `.uproject`. Vous pouvez ainsi créer le projet même si le profil Standard demande un plugin absent de votre moteur, tel que `EnhancedInput`.
+
+Les réglages INI du profil, des packs et vos modifications manuelles restent actifs. Tant que la case est cochée, les choix de plugins du formulaire sont ignorés. Décochez-la pour rétablir ces choix. Si vous lancez aussi le script intégré **Créer un plugin**, il crée les fichiers du plugin et laisse Unreal gérer son activation.
+
+## Si « Créer le projet » est grisé {#repair-project-creation}
+
+1. Survolez **Créer le projet**. L’infobulle indique le moteur et la cause du blocage. Si l’analyse des plugins est en cours, attendez la fin. Si aucun plugin n’est détecté, vérifiez l’installation sélectionnée et cliquez sur **Relancer l’analyse**.
+2. Survolez **Corriger automatiquement** pour connaître les changements proposés. Par exemple, si le profil Standard demande `EnhancedInput` et que votre installation Unreal 4.25 ne le contient pas, la correction omet ce plugin pour ce projet. Appliquez la correction et vérifiez le message à côté du bouton. **Annuler la correction** rétablit vos choix précédents. Le profil enregistré et l’installation du moteur restent intacts.
+3. Si une fonctionnalité choisie ou un autre plugin exige le plugin absent, vérifiez les onglets **Fonctionnalités** et **Plugins**. Décochez la fonctionnalité si vous pouvez vous en passer ou choisissez un moteur qui fournit la dépendance. Pour une erreur INI, cliquez sur **Voir l’erreur INI** et corrigez la ligne indiquée. Réinitialiser ce fichier efface ses modifications manuelles.
+4. Une fois le blocage levé, cliquez sur **Créer le projet**. La correction laisse le formulaire ouvert pour vous permettre de vérifier les réglages.
 
 ## Après création {#after-creation}
 

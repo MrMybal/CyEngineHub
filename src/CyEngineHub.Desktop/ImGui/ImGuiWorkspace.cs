@@ -126,14 +126,22 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
             Gui.SetNextWindowPos(size / 2, ImGuiCond.Always, new(.5f));
             var border = node.Children.LastOrDefault();
             var width = Math.Clamp(border?.Number("MaxWidth", border.Number("Width", 1000)) ?? 1000, 400, Math.Max(400, size.X - 64));
-            Gui.SetNextWindowSize(new(width, Math.Min(size.Y - 64, border?.Number("MaxHeight", 700) ?? 700)), ImGuiCond.Always);
+            var height = border?.Number("MaxHeight", 700) ?? 700;
+            if (border?["Name"] == "FabOptionsDialog" && _root is MainWindowViewModel { IsFabDownloadOptionsVisible: true } download)
+            {
+                width = Math.Min(width, 720 * UiScale);
+                var rows = Math.Max(1, download.FabInstallVersions.Count);
+                height = Math.Min(height, Math.Max(300 * UiScale, 180 * UiScale + rows * 2 * Gui.GetTextLineHeightWithSpacing()));
+            }
+            Gui.SetNextWindowSize(new(width, Math.Min(size.Y - 64, height)), ImGuiCond.Always);
             if (Gui.BeginPopupModal(name, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove))
             {
                 var editingText = Gui.GetIO().WantTextInput;
                 if (border is not null) DrawModalBody(border);
                 if (index == layers.Length - 1 && !editingText && Gui.IsKeyPressed(ImGuiKey.Escape))
                 {
-                    var cancel = node.Descendants().Select(child => child["Command"]).LastOrDefault(command =>
+                    var activePanel = border?["Name"] == "FabOptionsDialog" ? VisibleFabPanel(border) : node;
+                    var cancel = activePanel?.Descendants().Select(child => child["Command"]).LastOrDefault(command =>
                         UiBinding.Path(command) is { } path && (path.StartsWith("Cancel", StringComparison.Ordinal) || path.StartsWith("Close", StringComparison.Ordinal) || path.StartsWith("Postpone", StringComparison.Ordinal)));
                     if (cancel is not null) Execute(_root, cancel);
                 }
@@ -328,7 +336,9 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
     private void DrawInput(UiNode node, object? context)
     {
         var text = Text(context, node["Text"]);
-        if (DrawCyUiInput(node, context, text)) return;
+        // These paths already have a label in the adjacent column.
+        var inlinePath = node["InlinePath"] == "True";
+        if (!inlinePath && DrawCyUiInput(node, context, text)) return;
         Gui.SetNextItemWidth(-1);
         if (_focusRequests.Remove(UiBinding.Path(node["Text"]) ?? "")) Gui.SetKeyboardFocusHere();
         var flags = UiBinding.Boolean(context, node["IsReadOnly"], false) ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None;
@@ -339,6 +349,14 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
             changed = Gui.InputTextWithHint("###text", Text(context, node["PlaceholderText"]), ref text, (uint)Math.Max(4096, text.Length * 4 + 4096), flags);
         if (changed) Set(context, node["Text"], text);
         Record("field/" + (UiBinding.Path(node["Text"]) ?? node.Id));
+        if (inlinePath && text.Length > 0 && Gui.IsItemHovered())
+        {
+            Gui.BeginTooltip();
+            Gui.PushTextWrapPos(Gui.GetCursorPosX() + 520 * UiScale);
+            Gui.TextUnformatted(text);
+            Gui.PopTextWrapPos();
+            Gui.EndTooltip();
+        }
     }
 
     private void DrawButton(UiNode node, object? context)
@@ -562,14 +580,12 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
             var tab = tabs[index]; var label = Text(context, tab["Header"]);
             if (!first && Gui.GetContentRegionAvail().X > Gui.CalcTextSize(label).X + 24) Gui.SameLine();
             var wasSelected = index == selected;
-            if (wasSelected) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            if (Gui.Button(label + "###" + tab.Id))
+            if (ToggleButton(label + "###" + tab.Id, wasSelected))
             {
                 selected = index; _tabSelections[node.Id] = index;
                 if (node["SelectedIndex"] is not null) Set(context, node["SelectedIndex"], index);
             }
             Record("tab/" + label);
-            if (wasSelected) Gui.PopStyleColor();
             first = false;
         }
         Gui.Separator();
@@ -648,7 +664,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
             if (template is not null)
             {
                 Gui.BeginGroup();
-                if (Equals(item, selected)) Gui.PushStyleColor(ImGuiCol.Text, ImGuiTheme.Accent);
+                if (Equals(item, selected)) Gui.PushStyleColor(ImGuiCol.Text, ImGuiTheme.AccentLabel);
                 DrawNode(template, item);
                 if (Equals(item, selected)) Gui.PopStyleColor();
                 Gui.EndGroup();

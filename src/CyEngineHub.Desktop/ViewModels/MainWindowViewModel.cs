@@ -750,9 +750,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
                     : Path.Combine(FabCacheDirectory, "Catalog"));
         _legacyMarketplaceLibraryCache = new MarketplaceLibraryCacheStore(
             Path.Combine(appData.RootDirectory, "Cache", "Marketplaces"));
-        _selectedFabCompressionOption = FindCompressionOption(LibraryPackageStorageMode.ZipFastest);
-        _selectedQuixelCompressionOption = FindCompressionOption(LibraryPackageStorageMode.ZipFastest);
-        _selectedUnityCompressionOption = FindCompressionOption(LibraryPackageStorageMode.ZipFastest);
+        _selectedFabCompressionOption = FindCompressionOption(LibraryPackageStorageMode.Uncompressed);
+        _selectedQuixelCompressionOption = FindCompressionOption(LibraryPackageStorageMode.Uncompressed);
+        _selectedUnityCompressionOption = FindCompressionOption(LibraryPackageStorageMode.Uncompressed);
         FabLibraryLocations.Add(CreateMarketplaceLibraryLocation(FabLibraryLocations, _libraryDownloadRoot));
         QuixelLibraryLocations.Add(CreateMarketplaceLibraryLocation(QuixelLibraryLocations, _libraryDownloadRoot));
         UnityLibraryLocations.Add(CreateMarketplaceLibraryLocation(UnityLibraryLocations, _libraryDownloadRoot));
@@ -1232,13 +1232,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
             onError: ShowError);
         _downloadSelectedFabVersionsCommand = new AsyncRelayCommand(
             () => DownloadSelectedFabVersionsAsync(FabInstallDestination.Library),
-            () => SelectedRemoteFabAsset is not null && IsMarketplaceAvailable(NormalizeAssetSource(SelectedRemoteFabAsset)),
+            () => SelectedRemoteFabAsset is not null && FabInstallVersions.Any(option => option.IsSelected) &&
+                IsMarketplaceAvailable(NormalizeAssetSource(SelectedRemoteFabAsset)),
             ShowError,
             allowConcurrentExecutions: true);
         DownloadSelectedFabVersionsCommand = _downloadSelectedFabVersionsCommand;
+        RevealFabInstallTargetsCommand = new RelayCommand(RevealFabInstallTargets);
         InstallSelectedFabVersionsCommand = new AsyncRelayCommand(
             () => InstallSelectedFabVersionsIntoTargetsAsync(force: BypassFabInstallChecks),
-            () => BypassFabInstallChecks || SelectedRemoteFabAsset is not null && !IsEpicBusy,
+            () => !HasHiddenFabInstallTargets && SelectedRemoteFabAsset is not null && (BypassFabInstallChecks || !IsEpicBusy),
             ShowFabInstallActionError,
             allowConcurrentExecutions: true);
         _installSelectedFabVersionsInProjectCommand = new AsyncRelayCommand(
@@ -1258,14 +1260,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         HideSelectedFabAssetCommand = new AsyncRelayCommand(
             ToggleSelectedFabAssetHiddenAsync,
             onError: ShowError);
-        RequestDeleteAllFabDownloadsCommand = new RelayCommand(
-            () => IsDeleteAllFabDownloadsConfirmationVisible = true);
-        CancelDeleteAllFabDownloadsCommand = new RelayCommand(
-            () => IsDeleteAllFabDownloadsConfirmationVisible = false);
+        RequestDeleteAllFabDownloadsCommand = new RelayCommand(PrepareFabDeletion);
+        CancelDeleteAllFabDownloadsCommand = new RelayCommand(CancelFabDeletion);
         ConfirmDeleteAllFabDownloadsCommand = new AsyncRelayCommand(
-            DeleteAllSelectedFabDownloadsAsync,
-            () => HasSelectedFabStoredDownloads,
-            ShowError);
+            DeleteAllSelectedFabDownloadsAsync, () => _pendingFabDeletion.Length > 0, ShowError);
         CloseFabCollectionEditorCommand = new RelayCommand(() => IsFabCollectionEditorVisible = false);
         SaveFabCollectionsCommand = new AsyncRelayCommand(SaveFabCollectionEditorAsync, onError: ShowError);
         AddFabCollectionCommand = new RelayCommand(AddFabCollectionFromEditor);
@@ -1394,6 +1392,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             IsProjectCreatorVisible = !IsProjectCreatorVisible;
             if (IsProjectCreatorVisible)
             {
+                _appliedProjectRepair = new();
                 RebuildProjectCreationCollections();
                 PopulateProjectCreationPluginsFromOverrides();
             }
@@ -1468,9 +1467,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public BulkObservableCollection<FabInstallTargetOptionViewModel> FilteredFabInstallTargets { get; } = [];
 
-    public string FabInstallTargetResultsLabel =>
-        $"{FilteredFabInstallTargets.Count:N0} résultat(s)";
-
     public string FabInstallVersionResultsLabel =>
         $"{FabInstallVersions.Count:N0} version(s) · {CompatibleFabInstallVersions.Count:N0} recommandée(s)";
 
@@ -1536,7 +1532,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<SettingsCategoryOptionViewModel> SettingsCategories { get; } = [];
 
     public ObservableCollection<MarketplaceCompressionOptionViewModel> MarketplaceCompressionOptions { get; } =
-        [.. MarketplaceCompressionOptionViewModel.ZipOptions];
+        [.. MarketplaceCompressionOptionViewModel.AllOptions];
 
     public ObservableCollection<MarketplaceLibraryLocationViewModel> FabLibraryLocations { get; } = [];
 
@@ -2544,14 +2540,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 if (SelectedProjectCreationConfiguration?.Profile.Engine != value.Preset.Engine)
                 {
-                    SelectedProjectCreationConfiguration = ProjectCreationConfigurations.FirstOrDefault(item =>
-                        item.Profile.Engine == value.Preset.Engine);
+                    SelectedProjectCreationConfiguration = ProjectCreationConfigurations
+                        .Where(item => item.Profile.Engine == value.Preset.Engine)
+                        .OrderByDescending(item => item.Profile.Id == "unreal-standard")
+                        .FirstOrDefault();
                 }
                 if (!_changingProjectCodeKind) ApplyProjectCreationPluginDefaults();
                 if (previousFamily != value.Preset.Engine)
                     NewProjectEngineAssociation = value.Preset.Engine == EngineFamily.Unreal ? SelectedProjectCreationEngine?.Association ?? string.Empty : string.Empty;
                 OnPropertyChanged(nameof(IsUnrealProjectCreation));
-                OnPropertyChanged(nameof(CanCreateProjectConfiguration));
+                OnPropertyChanged(nameof(UseEnginePluginDefaults));
+                OnPropertyChanged(nameof(ProjectCreationPluginCompatibilitySummary));
+                RefreshProjectCreationFeedback();
                 OnPropertyChanged(nameof(SelectedProjectCreationFamily));
                 OnPropertyChanged(nameof(SelectedProjectCreationCodeKind));
                 OnPropertyChanged(nameof(ProjectCreationCodeKindDescription));
@@ -2579,8 +2579,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _selectedProjectCreationEngine;
         set
         {
-            if (SetProperty(ref _selectedProjectCreationEngine, value) && value is not null)
+            if (SetProperty(ref _selectedProjectCreationEngine, value))
             {
+                _appliedProjectRepair = new();
+                if (value is null)
+                {
+                    Interlocked.Increment(ref _projectCreationEnginePluginRefreshVersion);
+                    _projectCreationEnginePlugins = [];
+                    IsProjectCreationPluginLoading = false;
+                    NewProjectEngineAssociation = string.Empty;
+                    RecomposeProjectConfiguration();
+                    return;
+                }
                 NewProjectEngineAssociation = value.Association;
                 RefreshProjectPluginTemplateChoices();
                 _ = RefreshProjectCreationEnginePluginsAsync(value.Engine);
@@ -2633,7 +2643,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string ProjectCreationPluginCompatibilitySummary
     {
-        get => _projectCreationPluginCompatibilitySummary;
+        get => UseEnginePluginDefaults
+            ? "Aucune liste de plugins ne sera écrite dans le fichier .uproject."
+            : _projectCreationPluginCompatibilitySummary;
         private set => SetProperty(ref _projectCreationPluginCompatibilitySummary, value);
     }
 
@@ -3599,6 +3611,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (SetProperty(ref _selectedFabCompressionOption, value))
             {
                 OnPropertyChanged(nameof(PendingNativeStoreConversionSummary));
+                OnPropertyChanged(nameof(FabDownloadStorageSummary));
             }
         }
     }
@@ -3611,6 +3624,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (SetProperty(ref _selectedQuixelCompressionOption, value))
             {
                 OnPropertyChanged(nameof(PendingNativeStoreConversionSummary));
+                OnPropertyChanged(nameof(FabDownloadStorageSummary));
             }
         }
     }
@@ -3672,7 +3686,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var libraries = _pendingNativeStoreKind == MarketplaceNativeStoreKind.EpicGamesStore
                 ? FabLibraryLocations.Count
                 : QuixelLibraryLocations.Count;
-            return $"Conversion avec le profil {option?.Label ?? "Rapide"} · {libraries:N0} bibliothèque(s) ordonnée(s) · quotas et priorité du store respectés.";
+            return $"Conversion avec le profil {option?.DisplayLabel ?? "Dossier sans compression"} · {libraries:N0} bibliothèque(s) ordonnée(s) · quotas et priorité du store respectés.";
         }
     }
 
@@ -4294,8 +4308,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedRemoteFabAsset, value))
             {
+                CancelFabDeletion();
+                BypassFabInstallChecks = false;
                 OnPropertyChanged(nameof(HasSelectedRemoteFabAsset));
                 OnPropertyChanged(nameof(SelectedRemoteFabAssetTitle));
+                OnPropertyChanged(nameof(FabDownloadTitle));
+                OnPropertyChanged(nameof(FabDownloadStorageSummary));
                 _downloadSelectedFabAssetCommand.NotifyCanExecuteChanged();
                 _downloadSelectedFabVersionsCommand.NotifyCanExecuteChanged();
                 _installSelectedFabVersionsInProjectCommand.NotifyCanExecuteChanged();
@@ -4474,9 +4492,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public string FabDownloadActionLabel => IsFabDownloadActive
-        ? "Ajouter les versions à la file"
-        : "Télécharger les versions sélectionnées";
+    public string FabDownloadActionLabel =>
+        $"{(IsFabDownloadActive ? "Ajouter à la file" : "Télécharger")} ({FabInstallVersions.Count(item => item.IsSelected)})";
 
     public double FabDownloadProgress
     {
@@ -5092,19 +5109,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             await _settings.GetAsync(QuixelAutoRefreshOnStartupSetting).ConfigureAwait(true));
         AutoRefreshUnityOnStartup = ParseEnabledSetting(
             await _settings.GetAsync(UnityAutoRefreshOnStartupSetting).ConfigureAwait(true));
-        var legacyCompression = await _settings.GetAsync(LibraryPackageCompressionSetting).ConfigureAwait(true);
-        var legacyStorageMode = string.Equals(legacyCompression, bool.FalseString, StringComparison.OrdinalIgnoreCase)
-            ? LibraryPackageStorageMode.ZipStore
-            : LibraryPackageStorageMode.ZipFastest;
-        SelectedFabCompressionOption = FindCompressionOption(ParseCompressionSetting(
-            await _settings.GetAsync(FabPackageCompressionSetting).ConfigureAwait(true),
-            legacyStorageMode));
-        SelectedQuixelCompressionOption = FindCompressionOption(ParseCompressionSetting(
-            await _settings.GetAsync(QuixelPackageCompressionSetting).ConfigureAwait(true),
-            legacyStorageMode));
-        SelectedUnityCompressionOption = FindCompressionOption(ParseCompressionSetting(
-            await _settings.GetAsync(UnityPackageCompressionSetting).ConfigureAwait(true),
-            legacyStorageMode));
+        await LoadPackageStorageModesAsync().ConfigureAwait(true);
         var versionBridgeRoot = await _settings.GetAsync(UnrealVersionBridgeSettings.StorageRoot).ConfigureAwait(true);
         if (!string.IsNullOrWhiteSpace(versionBridgeRoot))
         {
@@ -5973,14 +5978,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private static bool ParseEnabledSetting(string? value) =>
         !bool.TryParse(value, out var enabled) || enabled;
 
+    private async Task LoadPackageStorageModesAsync()
+    {
+        var legacyCompression = await _settings.GetAsync(LibraryPackageCompressionSetting).ConfigureAwait(true);
+        // A missing preference must not opt a new installation into ZIP packaging.
+        var legacyStorageMode = bool.TryParse(legacyCompression, out var enabled) && enabled
+            ? LibraryPackageStorageMode.ZipFastest
+            : LibraryPackageStorageMode.Uncompressed;
+        SelectedFabCompressionOption = FindCompressionOption(ParseCompressionSetting(
+            await _settings.GetAsync(FabPackageCompressionSetting).ConfigureAwait(true),
+            legacyStorageMode));
+        SelectedQuixelCompressionOption = FindCompressionOption(ParseCompressionSetting(
+            await _settings.GetAsync(QuixelPackageCompressionSetting).ConfigureAwait(true),
+            legacyStorageMode));
+        SelectedUnityCompressionOption = FindCompressionOption(ParseCompressionSetting(
+            await _settings.GetAsync(UnityPackageCompressionSetting).ConfigureAwait(true),
+            legacyStorageMode));
+    }
+
     private static LibraryPackageStorageMode ParseCompressionSetting(
         string? value,
         LibraryPackageStorageMode fallback)
     {
+        if (string.IsNullOrWhiteSpace(value)) return fallback;
         return Enum.TryParse<LibraryPackageStorageMode>(value, ignoreCase: true, out var parsed) &&
-               parsed is not LibraryPackageStorageMode.Uncompressed
+               Enum.IsDefined(parsed)
             ? parsed
-            : fallback;
+            : LibraryPackageStorageMode.Uncompressed;
     }
 
     private MarketplaceCompressionOptionViewModel FindCompressionOption(
@@ -5989,7 +6013,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private static LibraryPackageStorageMode GetCompressionMode(
         MarketplaceCompressionOptionViewModel? option) =>
-        option?.StorageMode ?? LibraryPackageStorageMode.ZipFastest;
+        option?.StorageMode ?? LibraryPackageStorageMode.Uncompressed;
 
     private async Task RefreshQuixelLocalLibraryAsync()
     {
@@ -6180,7 +6204,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ManualGodotFabContentSource = card.Path;
         ManualCryEngineFabContentSource = card.Path;
         var mode = convert
-            ? $"copie convertie avec le profil {SelectedQuixelCompressionOption?.Label ?? "Rapide"}"
+            ? $"copie convertie avec le profil {SelectedQuixelCompressionOption?.DisplayLabel ?? "Dossier sans compression"}"
             : "source native utilisée en lecture seule";
         QuixelLibraryStatus = $"{card.Name} · {mode}.";
         FabProjectImportStatus = $"Asset Megascans sélectionné : {card.Name}. Choisissez un projet cible.";
@@ -6592,7 +6616,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         ManualFabContentSource = FindMaterializedUnrealContent(materialized.DestinationDirectory);
         FabProjectImportStatus = convert
-            ? $"Package Vault converti avec le profil {SelectedFabCompressionOption?.Label ?? "Rapide"} et source reconstruite prête pour l’import : {pack.DisplayName}."
+            ? $"Package Vault converti avec le profil {SelectedFabCompressionOption?.DisplayLabel ?? "Dossier sans compression"} et source reconstruite prête pour l’import : {pack.DisplayName}."
             : $"Package Vault reconstruit en cache sans modifier le store source : {pack.DisplayName}.";
         FabLocalLibraryStatus = FabProjectImportStatus;
         StatusMessage = FabProjectImportStatus;
@@ -7302,6 +7326,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void OpenRemoteFabProduct(RemoteFabAssetCardViewModel card)
     {
         FabInstallActionError = string.Empty;
+        CancelFabDeletion();
+        BypassFabInstallChecks = false;
         var productSource = NormalizeAssetSource(card.Asset);
         if (!IsRemoteFabProductVisible)
         {
@@ -7339,7 +7365,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void RestoreSupplierInstallVersions(RemoteFabAssetCardViewModel detailCard)
     {
-        PackDownloadEstimateSummary = "Estimez la sélection pour connaître le transfert et l’espace brut requis. Aucun moteur installé n’est nécessaire pour télécharger.";
+        PackDownloadEstimateSummary = "Estimez le volume à télécharger et la taille des fichiers extraits.";
         FabInstallVersions.Clear();
         var preferred = detailCard.Asset.ProjectVersions.FirstOrDefault(version =>
             SupportsCurrentPlatform(version) && FindLocalFabInstallSource(detailCard.Asset, version) is not null)
@@ -7348,14 +7374,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
                      .OrderByDescending(item => ParseEngineVersion(
                          item.EngineVersions.Count == 0 ? string.Empty : item.EngineVersions[0])))
         {
-            var option = new FabInstallVersionOptionViewModel(version, Equals(version, preferred));
-            option.LocalSourceNotice = FindLocalFabInstallSource(detailCard.Asset, version) is { } local
-                ? $"Disponible en local · aucun téléchargement · {local.Path}"
-                : "Variante absente du stockage local · téléchargement nécessaire";
+            var local = FindLocalFabInstallSource(detailCard.Asset, version);
+            var option = new FabInstallVersionOptionViewModel(version, Equals(version, preferred))
+            {
+                LocalSourceNotice = local is not null
+                    ? $"Disponible en local · aucun téléchargement · {local.Path}"
+                    : "Variante absente du stockage local · téléchargement nécessaire",
+                LocalSourceForeground = local is not null ? Brushes.LightGreen : Brushes.LightGray,
+            };
             option.PropertyChanged += (_, args) =>
             {
-                if (args.PropertyName == nameof(FabInstallVersionOptionViewModel.IsSelected))
-                    PackDownloadEstimateSummary = "Sélection modifiée : recalculez l’estimation (les manifests déjà consultés seront réutilisés).";
+                if (args.PropertyName != nameof(FabInstallVersionOptionViewModel.IsSelected)) return;
+                PackDownloadEstimateSummary = "Sélection modifiée. Relancez l’estimation pour actualiser les tailles.";
+                RefreshContentPackRecommendations();
+                ApplyFabInstallTargetFilter();
+                RebuildCompatibleFabInstallVersions();
             };
             FabInstallVersions.Add(option);
         }
@@ -7455,8 +7488,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
                     engine));
             }
         }
+        RefreshContentPackRecommendations();
         ApplyFabInstallTargetFilter();
         RebuildCompatibleFabInstallVersions();
+    }
+
+    // A single variant may support several releases. Only a newer minimum requires a downgrade.
+    private static Version? MinimumPackVersion(RemoteFabProjectVersion version) =>
+        version.EngineVersions.Select(ParseEngineVersion).Where(item => item.Major > 0).Min();
+
+    private void RefreshContentPackRecommendations()
+    {
+        var selected = FabInstallVersions.Where(option => option.IsSelected).ToArray();
+        var variants = selected.Length == 0 ? FabInstallVersions.ToArray() : selected;
+        var versions = variants.Select(option => option.Version).Where(SupportsCurrentPlatform).ToArray();
+        var minimums = versions.Select(MinimumPackVersion).ToArray();
+        var multipleTargets = FabInstallTargets.Count(target => target.IsSelected) > 1;
+        foreach (var target in FabInstallTargets.Where(item => item.IsProject &&
+                     item.ContentKind == LibraryPackageContentKind.ContentPack && !item.IgnoresEngineCompatibility))
+        {
+            var engine = ParseEngineVersion(target.EngineVersion);
+            var matches = versions.Any(version => IsFabVersionCompatibleWithTarget(version, target));
+            // With several targets CanDispatch routes only exact matches when available.
+            var newer = engine.Major > 0 ? minimums.Count(minimum => minimum > engine) : 0;
+            var allNewer = newer > 0 && newer == minimums.Length;
+            var mixed = newer > 0 && newer < minimums.Length && selected.Length > 0 && !(multipleTargets && matches);
+            target.UpdatePackRecommendation(matches, allNewer || mixed, mixed);
+        }
     }
 
     private FabInstallTargetOptionViewModel CreateFabInstallTargetOption(
@@ -7495,6 +7553,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             selectedScriptId = UnrealMegascansInstallationScript.ScriptId;
         }
+        if (project is not null && contentKind == LibraryPackageContentKind.ContentPack && !ignoresEngineCompatibility &&
+            !scripts.Any(script => string.Equals(script.Descriptor.Id, selectedScriptId, StringComparison.OrdinalIgnoreCase)))
+        {
+            selectedScriptId = UnrealContentPackInstallationScript.ScriptId;
+        }
         if (string.IsNullOrWhiteSpace(selectedScriptId) &&
             !isCompatible &&
             project is not null &&
@@ -7516,7 +7579,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             contentKind,
             scripts,
             selectedScriptId,
-            preference?.Configuration,
+            string.Equals(selectedScriptId, preference?.ScriptId, StringComparison.OrdinalIgnoreCase) ? preference?.Configuration : null,
             project,
             engine,
             OnFabInstallTargetSelectionChanged,
@@ -7593,7 +7656,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void OnFabInstallTargetSelectionChanged()
     {
+        RefreshContentPackRecommendations();
         RebuildCompatibleFabInstallVersions();
+        NotifyFabTargetSelection();
     }
 
     private void RebuildCompatibleFabInstallVersions()
@@ -7624,6 +7689,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void NotifyFabInstallVersionFilterChanged()
     {
         OnPropertyChanged(nameof(FabInstallVersionResultsLabel));
+        OnPropertyChanged(nameof(FabDownloadActionLabel));
+        _downloadSelectedFabVersionsCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(HasSelectedFabInstallTargets));
         OnPropertyChanged(nameof(HasCompatibleFabInstallVersions));
         OnPropertyChanged(nameof(HasNoCompatibleFabInstallVersions));
@@ -7678,32 +7745,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 : "Linux";
         return declaredPlatforms.Any(platform =>
             platform.Contains(currentPlatform, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private void ApplyFabInstallTargetFilter()
-    {
-        var query = FabInstallTargetSearchQuery.Trim();
-        var filtered = new List<FabInstallTargetOptionViewModel>();
-        foreach (var target in FabInstallTargets)
-        {
-            target.IsVisible = (!ShowOnlyCompatibleFabTargets ||
-                                target.IsCompatible ||
-                                target.CanUseVersionBridge) &&
-                               (!target.IsProject || ShowFabProjectInstallTargets) &&
-                               (!target.IsEngine || ShowFabEngineInstallTargets) &&
-                               (query.Length == 0 ||
-                                target.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                                target.Path.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                                target.EngineVersion.Contains(query, StringComparison.OrdinalIgnoreCase));
-            if (target.IsVisible)
-            {
-                filtered.Add(target);
-            }
-        }
-        FilteredFabInstallTargets.ReplaceWith(filtered
-            .OrderBy(target => target.IsProject ? 0 : 1)
-            .ThenBy(target => target.Name, StringComparer.OrdinalIgnoreCase));
-        OnPropertyChanged(nameof(FabInstallTargetResultsLabel));
     }
 
     private void OpenFabCollectionEditor(RemoteFabAssetCardViewModel card)
@@ -7827,99 +7868,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             : $"{card.Name} est de nouveau visible dans la Bibliothèque.";
     }
 
-    private void RebuildSelectedFabStoredDownloads(string assetId)
-    {
-        SelectedFabStoredDownloads.Clear();
-        var source = SelectedRemoteFabAsset is null ? null : NormalizeAssetSource(SelectedRemoteFabAsset);
-        var title = SelectedRemoteFabAsset?.Title;
-        foreach (var stored in _fabStoredDownloads
-                     .Where(item => IsStoredDownloadForAsset(item, assetId, title, source))
-                     .OrderByDescending(item => item.DownloadedAt))
-        {
-            var sizes = ResolveStoredDownloadSizes(stored);
-            SelectedFabStoredDownloads.Add(new FabStoredDownloadViewModel(
-                stored.AssetId,
-                stored.Version,
-                stored.ArtifactId,
-                stored.Path,
-                stored.Bytes,
-                stored.DownloadedAt,
-                stored.Source,
-                stored.PackageKind,
-                stored.StorageMode,
-                stored.ManifestPath,
-                sizes.UncompressedBytes,
-                sizes.StoredBytes,
-                OpenFolderAsync,
-                DeleteStoredFabDownloadAsync,
-                ShowError,
-                stored.DerivationName,
-                stored.DerivationNotes,
-                stored.SourceArtifactId,
-                OpenDerivedForInstallationAsync,
-                OpenDerivedWorkspaceCreator,
-                OpenPackTestCreator,
-                stored.EngineVersions));
-            if (_fabUpdateReports.TryGetValue(stored.AssetId, out var report) && report.Versions.TryGetValue(stored.Path, out var update))
-                SelectedFabStoredDownloads[^1].UpdateLabel = update;
-        }
-        OnPropertyChanged(nameof(HasSelectedFabStoredDownloads));
-        if (ConfirmDeleteAllFabDownloadsCommand is AsyncRelayCommand command)
-        {
-            command.NotifyCanExecuteChanged();
-        }
-    }
-
-    private static (long? UncompressedBytes, long? StoredBytes) ResolveStoredDownloadSizes(
-        FabStoredDownloadRecord stored)
-    {
-        var uncompressedBytes = stored.UncompressedBytes is >= 0 ? stored.UncompressedBytes : null;
-        var storedBytes = stored.StoredBytes is >= 0 ? stored.StoredBytes : (stored.Bytes > 0 ? stored.Bytes : (long?)null);
-        var manifestPath = stored.ManifestPath;
-        if (string.IsNullOrWhiteSpace(manifestPath))
-        {
-            var candidate = Path.Combine(stored.Path, LibraryPackageService.ManifestFileName);
-            if (File.Exists(candidate)) manifestPath = candidate;
-        }
-
-        if ((!uncompressedBytes.HasValue || stored.StoredBytes is not >= 0) &&
-            !string.IsNullOrWhiteSpace(manifestPath) &&
-            File.Exists(manifestPath))
-        {
-            try
-            {
-                if (new FileInfo(manifestPath).Length > 1024 * 1024) return (uncompressedBytes, storedBytes);
-                using var input = File.OpenRead(manifestPath);
-                using var document = JsonDocument.Parse(input);
-                var root = document.RootElement;
-                if (!uncompressedBytes.HasValue &&
-                    root.TryGetProperty("uncompressedBytes", out var rawProperty) &&
-                    rawProperty.ValueKind == JsonValueKind.Number && rawProperty.TryGetInt64(out var raw) && raw >= 0)
-                {
-                    uncompressedBytes = raw;
-                }
-                if (stored.StoredBytes is not >= 0 &&
-                    root.TryGetProperty("storedBytes", out var storedProperty) &&
-                    storedProperty.ValueKind == JsonValueKind.Number && storedProperty.TryGetInt64(out var compressed) && compressed >= 0)
-                {
-                    storedBytes = compressed;
-                }
-            }
-            catch (Exception exception) when (
-                exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
-            {
-                // Les anciens téléchargements restent visibles même si leur sidecar est illisible.
-            }
-        }
-
-        if (!uncompressedBytes.HasValue &&
-            string.Equals(stored.StorageMode, "Uncompressed", StringComparison.OrdinalIgnoreCase))
-        {
-            uncompressedBytes = stored.Bytes >= 0 ? stored.Bytes : null;
-        }
-        return (uncompressedBytes, storedBytes);
-    }
-
     private void RebuildSelectedFabVersionDownloads(string assetId, string source)
     {
         SelectedFabVersionDownloads.Clear();
@@ -7949,158 +7897,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _fabVersionDownloads.Remove(download);
         SelectedFabVersionDownloads.Remove(download);
         OnPropertyChanged(nameof(HasSelectedFabVersionDownloads));
-    }
-
-    private async Task DeleteStoredFabDownloadAsync(FabStoredDownloadViewModel download)
-    {
-        ArgumentNullException.ThrowIfNull(download);
-        DeleteOwnedFabDownloadDirectory(download.Path, download.Source);
-        _fabStoredDownloads.RemoveAll(item =>
-            string.Equals(item.AssetId, download.AssetId, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(item.ArtifactId, download.ArtifactId, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(item.Path, download.Path, StringComparison.OrdinalIgnoreCase));
-        await PersistStoredFabDownloadsAsync().ConfigureAwait(true);
-        UpdateStoredFabAssetState(download.AssetId);
-        RebuildSelectedFabStoredDownloads(download.AssetId);
-        StatusMessage = $"{download.Version} supprimée du stockage local.";
-        AppendRawLog("INFO", "Library/Fab", $"Version locale supprimée : {download.Version} · {download.Path}");
-    }
-
-    private async Task DeleteAllSelectedFabDownloadsAsync()
-    {
-        var asset = SelectedRemoteFabAsset
-            ?? throw new InvalidOperationException("Aucun asset n’est sélectionné.");
-        var downloads = SelectedFabStoredDownloads.ToArray();
-        foreach (var download in downloads)
-        {
-            DeleteOwnedFabDownloadDirectory(download.Path, download.Source);
-        }
-        _fabStoredDownloads.RemoveAll(item =>
-            IsStoredDownloadForAsset(
-                item,
-                asset.AssetId,
-                asset.Title,
-                NormalizeAssetSource(asset)));
-        await PersistStoredFabDownloadsAsync().ConfigureAwait(true);
-        UpdateStoredFabAssetState(asset.AssetId);
-        RebuildSelectedFabStoredDownloads(asset.AssetId);
-        IsDeleteAllFabDownloadsConfirmationVisible = false;
-        StatusMessage = $"Toutes les versions locales de {asset.Title} ont été supprimées.";
-        AppendRawLog("INFO", "Library/Fab", $"{downloads.Length:N0} version(s) locale(s) supprimée(s) pour {asset.Title}.");
-    }
-
-    private async Task PersistStoredFabDownloadsAsync()
-    {
-        await _storedDownloadsPersistenceGate.WaitAsync().ConfigureAwait(true);
-        try
-        {
-            InvalidateLibraryLocalIndex();
-            await _settings.SetAsync(
-                    FabStoredDownloadsSetting,
-                    JsonSerializer.Serialize(_fabStoredDownloads.TakeLast(10_000)))
-                .ConfigureAwait(true);
-        }
-        finally { _storedDownloadsPersistenceGate.Release(); }
-        await RefreshPackFootprintsAsync().ConfigureAwait(true);
-    }
-
-    private void UpdateStoredFabAssetState(string assetId)
-    {
-        InvalidateLibraryLocalIndex();
-    }
-
-    private void InvalidateLibraryLocalIndex()
-    {
-        _libraryLocalIndexCreatedAt = DateTimeOffset.MinValue;
-        QueueRemoteFabViewRefresh();
-    }
-
-    private void DeleteOwnedFabDownloadDirectory(string value, string source)
-    {
-        var managedFolder = string.Equals(source, "Quixel", StringComparison.OrdinalIgnoreCase)
-            ? "Megascans"
-            : "Fab";
-        var versionBridgeRoot = Path.GetFullPath(UnrealVersionBridgeStorageRoot.Trim().Trim((char)34));
-        var target = Path.GetFullPath(value);
-        var configuredLocations = string.Equals(source, "Quixel", StringComparison.OrdinalIgnoreCase)
-            ? QuixelLibraryLocations
-            : FabLibraryLocations;
-        var managedRoots = configuredLocations
-            .Where(location => !string.IsNullOrWhiteSpace(location.Path))
-            .Select(location => Path.GetFullPath(Path.Combine(
-                location.Path.Trim().Trim((char)34),
-                managedFolder)))
-            .Append(Path.GetFullPath(Path.Combine(LibraryDownloadRoot, managedFolder)))
-            .Append(versionBridgeRoot)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        var ownerRoot = managedRoots
-            .FirstOrDefault(candidate => IsOwnedChildPath(candidate, target));
-        if (ownerRoot is null)
-        {
-            throw new InvalidOperationException(
-                "Suppression refusée : le dossier n’appartient à aucun stockage géré par CyEngineHub.");
-        }
-        var relative = Path.GetRelativePath(ownerRoot, target);
-        if (!Directory.Exists(target)) return;
-
-        var current = ownerRoot;
-        foreach (var segment in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            current = Path.Combine(current, segment);
-            if (!Directory.Exists(current)) break;
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-            {
-                throw new InvalidOperationException(
-                    "Suppression refusée : le chemin contient un lien ou point de jonction.");
-            }
-        }
-        Directory.Delete(target, recursive: true);
-    }
-
-    private static bool IsOwnedChildPath(string root, string target)
-    {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(target));
-        return relative.Length > 0 && relative != "." && !Path.IsPathRooted(relative) &&
-               !relative.Equals("..", StringComparison.Ordinal) &&
-               !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-    }
-
-    private async Task SaveStoredFabDownloadAsync(
-        RemoteFabAsset asset,
-        FabInstallVersionOptionViewModel option,
-        DirectFabDownloadResult result)
-    {
-        _fabStoredDownloads.RemoveAll(item =>
-            string.Equals(item.AssetId, asset.AssetId, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(item.ArtifactId, option.Version.ArtifactId, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(item.Path, result.DestinationDirectory, StringComparison.OrdinalIgnoreCase));
-        _fabStoredDownloads.Add(new FabStoredDownloadRecord(
-            asset.AssetId,
-            option.Label,
-            option.Version.ArtifactId,
-            result.DestinationDirectory,
-            result.DownloadedBytes,
-            result.CompletedAt,
-            NormalizeAssetSource(asset),
-            result.PackageKind,
-            result.StorageMode,
-            result.ManifestPath,
-            result.UncompressedBytes,
-            result.StoredBytes,
-            asset.Title,
-            EngineVersions: option.Version.EngineVersions.ToArray(),
-            SourceManifest: result.SourceManifest));
-        _fabUpdateReports.Remove(asset.AssetId);
-        await PersistStoredFabDownloadsAsync().ConfigureAwait(true);
-        foreach (var card in GetRealizedRemoteFabCards().Where(card =>
-                     string.Equals(card.Asset.AssetId, asset.AssetId, StringComparison.OrdinalIgnoreCase) &&
-                     string.Equals(NormalizeAssetSource(card.Asset), NormalizeAssetSource(asset), StringComparison.OrdinalIgnoreCase)))
-        {
-            card.SetStoredLocally(true);
-            ApplyFabUpdateReport(card);
-        }
-        RebuildSelectedFabStoredDownloads(asset.AssetId);
     }
 
     private async Task LoadRemoteFabProductDetailsAsync(RemoteFabAssetCardViewModel card)
@@ -8785,33 +8581,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private static string NormalizeAssetSource(RemoteFabAsset asset) =>
         IsFabWebAsset(asset) ? FabWebLibraryClient.Source : IsQuixelAsset(asset) ? "Quixel" : "Fab";
 
-    private static bool IsStoredDownloadForAsset(
-        FabStoredDownloadRecord item,
-        string assetId,
-        string? assetTitle,
-        string? source)
-    {
-        if (source is not null &&
-            !string.Equals(item.Source, source, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-        if (string.Equals(item.AssetId, assetId, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-        if (string.Equals(item.Source, "Quixel", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-        return !string.IsNullOrWhiteSpace(assetTitle) &&
-               !string.IsNullOrWhiteSpace(item.AssetTitle) &&
-               string.Equals(
-                   NormalizeProductTitle(item.AssetTitle),
-                   NormalizeProductTitle(assetTitle),
-                   StringComparison.Ordinal);
-    }
-
     private LibraryPackageStorageMode ResolveMarketplaceStorageMode(RemoteFabAsset asset) =>
         IsQuixelAsset(asset)
             ? GetCompressionMode(SelectedQuixelCompressionOption)
@@ -9098,6 +8867,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             for (var index = 0; index < completed.Length; index++)
             {
                 var snapshot = completed[index];
+                _durableDownloadTasks.Remove(snapshot.Id);
                 var result = results[index];
                 if (snapshot.Status == HubTaskStatus.Completed && result is not null)
                 {
@@ -9177,15 +8947,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var asset = SelectedRemoteFabAsset
             ?? throw new InvalidOperationException("Sélectionnez d’abord un asset Fab.");
         var versions = FabInstallVersions.Where(item => item.IsSelected).ToArray();
-        var targets = FabInstallTargets.Where(item => item.IsSelected).Select(SnapshotFabInstallTarget).ToArray();
+        var targets = FabInstallTargets.Where(item => item.IsSelected).ToArray();
         if (versions.Length == 0) throw new InvalidOperationException("Sélectionnez au moins une version.");
         if (targets.Length == 0) throw new InvalidOperationException("Sélectionnez au moins un projet ou moteur cible.");
-        bool CanDispatch(RemoteFabProjectVersion version, FabInstallTargetOptionViewModel target) =>
-            editorSafe ? IsFabVersionRecommendedForTarget(version, target) :
-            force ? target.SelectedInstallationScript is not null :
-            CanInstallFabVersionIntoTarget(version, target) &&
-            (targets.Length == 1 || IsFabVersionCompatibleWithTarget(version, target) ||
-                !versions.Any(option => IsFabVersionCompatibleWithTarget(option.Version, target)));
+        if (!editorSafe && targets.Any(target => !target.IsVisible))
+            throw new InvalidOperationException(HiddenTargetsMessage);
+        var dispatch = PlanFabTargets(versions, targets, editorSafe, force);
         var targetsWithoutScript = targets
             .Where(target => target.SelectedInstallationScript is null)
             .Select(target => target.Name)
@@ -9221,8 +8988,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             throw new InvalidOperationException("L’installation dans un moteur est réservée aux plugins Unreal.");
         }
         var uncoveredTargets = targets
-            .Where(target => !versions.Any(option =>
-                CanDispatch(option.Version, target)))
+            .Where(target => !dispatch.Any(group => group.Contains(target)))
             .Select(target => target.Name)
             .ToArray();
         if (uncoveredTargets.Length > 0)
@@ -9243,6 +9009,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var pendingAgentWorkspaces = new List<string>();
         var packageStorageMode = ResolveMarketplaceStorageMode(asset);
         var marketplaceStorage = ResolveMarketplaceStorageProfile(asset);
+        // Freeze each variant's method before queueing. Both local and downloaded sources use this plan.
+        var plannedTargets = dispatch.Select((group, index) => group
+            .Select(target => SnapshotFabInstallTarget(target, force || editorSafe ? null : versions[index].Version))
+            .ToArray()).ToArray();
         var installationResources = FabInstallationResources(asset, targets.Select(target => target.Path),
             versions.Select(option => option.Version), marketplaceStorage);
         var handle = _taskScheduler.Enqueue(new HubTaskDefinition(
@@ -9286,8 +9056,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                                     progress,
                                     cancellationToken)
                                 .ConfigureAwait(false);
-                            foreach (var target in targets.Where(target =>
-                                         CanDispatch(option.Version, target)))
+                            foreach (var target in plannedTargets[index])
                             {
                                 var pendingAgent = await ExecuteSelectedFabInstallationScriptAsync(
                                         asset,
@@ -9322,10 +9091,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                                 progress,
                                 cancellationToken)
                             .ConfigureAwait(false);
-                    var compatibleTargets = targets
-                        .Where(target => CanDispatch(option.Version, target))
-                        .ToArray();
-                    foreach (var target in compatibleTargets)
+                    foreach (var target in plannedTargets[index])
                     {
                         var pendingAgent = await ExecuteSelectedFabInstallationScriptAsync(
                                 asset,
@@ -9466,7 +9232,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             .Select(path => new FileInfo(path).Length)
             .Aggregate(0L, (total, length) => checked(total + length));
         _fabStoredDownloads.RemoveAll(item =>
-            string.Equals(item.AssetId, asset.AssetId, StringComparison.OrdinalIgnoreCase) &&
+            IsStoredDownloadForAsset(item, asset.AssetId, NormalizeAssetSource(asset)) &&
             string.Equals(item.ArtifactId, artifactId, StringComparison.OrdinalIgnoreCase));
         _fabStoredDownloads.Add(new FabStoredDownloadRecord(
             asset.AssetId,
@@ -9902,6 +9668,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var handle = _taskScheduler.Enqueue(new HubTaskDefinition(
             "Fab",
             $"Annuler l’import {plan.Receipt.SourceDisplayName}",
+            [ProjectTaskLink(plan.Receipt.TargetProjectPath, Path.GetFileNameWithoutExtension(plan.Receipt.TargetProjectPath))],
             async (context, cancellationToken) =>
             {
                 var progress = new InlineProgress<FabProjectImportProgress>(value =>
@@ -10073,6 +9840,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var handle = _taskScheduler.Enqueue(new HubTaskDefinition(
             "Fab · Unity",
             $"Annuler l’import {plan.Receipt.SourceDisplayName}",
+            [ProjectTaskLink(plan.Receipt.TargetProjectRoot, Path.GetFileName(plan.Receipt.TargetProjectRoot))],
             async (context, cancellationToken) =>
             {
                 var progress = new InlineProgress<UnityFabAssetImportProgress>(value =>
@@ -10229,6 +9997,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var handle = _taskScheduler.Enqueue(new HubTaskDefinition(
             "Fab · Godot",
             $"Annuler l’import {plan.Receipt.SourceDisplayName}",
+            [ProjectTaskLink(plan.Receipt.TargetProjectRoot, Path.GetFileName(plan.Receipt.TargetProjectRoot))],
             async (context, cancellationToken) =>
             {
                 var progress = new InlineProgress<GodotFabAssetImportProgress>(value =>
@@ -10385,6 +10154,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var handle = _taskScheduler.Enqueue(new HubTaskDefinition(
             "Fab · CryEngine",
             $"Annuler l’import {plan.Receipt.SourceDisplayName}",
+            [ProjectTaskLink(plan.Receipt.TargetProjectRoot, Path.GetFileName(plan.Receipt.TargetProjectRoot))],
             async (context, cancellationToken) =>
             {
                 var progress = new InlineProgress<CryEngineFabAssetImportProgress>(value =>
@@ -11029,12 +10799,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private async Task CreateProjectAsync()
     {
         RecomposeProjectConfiguration();
-        if (IsUnrealProjectCreation && !CanCreateProjectConfiguration)
-            throw new InvalidOperationException(IsProjectCreationPluginLoading
-                ? "Attendez la fin de l’analyse des plugins du moteur."
-                : "Vérifiez le moteur sélectionné, les dépendances des plugins et les erreurs dans l’onglet Configuration INI.");
-        if (IsUnrealProjectCreation && !string.IsNullOrWhiteSpace(ProjectCompositionIssues))
-            throw new InvalidOperationException(ProjectCompositionIssues);
+        if (!CanCreateProjectConfiguration)
+            throw new InvalidOperationException(ProjectCreationBlockReason);
         foreach (var document in ProjectCreationIniDocuments)
         {
             document.Validate();
@@ -11074,7 +10840,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 preset,
                 NewProjectName.Trim(),
                 NewProjectParentDirectory,
-                NewProjectEngineAssociation,
+                IsUnrealProjectCreation ? creationEngine?.AssociationId : NewProjectEngineAssociation,
                 plugins,
                 _effectiveProjectProfile,
                 disabledPlugins,
@@ -11086,7 +10852,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 creationEngine?.RootPath,
                 IniFileOverrides: IsUnrealProjectCreation
                     ? ProjectCreationIniDocuments.ToDictionary(item => item.FileName, item => item.Content, StringComparer.OrdinalIgnoreCase)
-                    : null))
+                    : null,
+                UseEnginePluginDefaults: UseEnginePluginDefaults))
             .ConfigureAwait(true);
 
         if (result.Preset.Engine == EngineFamily.Unreal)
@@ -11677,7 +11444,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var refreshVersion = Interlocked.Increment(
             ref _projectCreationEnginePluginRefreshVersion);
+        _projectPluginScanError = string.Empty;
         IsProjectCreationPluginLoading = true;
+        RefreshProjectCreationFeedback();
         ProjectCreationPluginCompatibilitySummary =
             $"Analyse des plugins de {SelectedProjectCreationEngine?.Name ?? engine.DisplayName} en arrière-plan…";
         try
@@ -11718,8 +11487,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             ApplyProjectCreationPluginFilter();
             OnPropertyChanged(nameof(ProjectCreationPluginCount));
             OnPropertyChanged(nameof(ProjectCreationOverriddenPluginCount));
-            ProjectCreationPluginCompatibilitySummary =
-                $"Inventaire des plugins indisponible : {exception.Message}";
+            _projectPluginScanError = "Analyse des plugins impossible. " + exception.Message;
+            ProjectCreationPluginCompatibilitySummary = _projectPluginScanError;
             AppendRawLog("WARN", "Projects/Profiles", exception.Message);
         }
         finally
@@ -11727,7 +11496,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (refreshVersion == Volatile.Read(ref _projectCreationEnginePluginRefreshVersion))
             {
                 IsProjectCreationPluginLoading = false;
-                OnPropertyChanged(nameof(CanCreateProjectConfiguration));
+                RefreshProjectCreationFeedback();
             }
         }
     }
@@ -11765,6 +11534,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void ApplyProjectCreationPluginDefaults()
     {
+        _appliedProjectRepair = new();
         _manualProjectPlugins.Clear();
         ProjectCreationIniDocuments.Clear();
         RecomposeProjectConfiguration();
@@ -15477,26 +15247,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ProjectDetails,
         Roadmap,
     }
-
-    private sealed record FabStoredDownloadRecord(
-        string AssetId,
-        string Version,
-        string ArtifactId,
-        string Path,
-        long Bytes,
-        DateTimeOffset DownloadedAt,
-        string Source = "Fab",
-        string PackageKind = "Unknown",
-        string StorageMode = "Uncompressed",
-        string? ManifestPath = null,
-        long? UncompressedBytes = null,
-        long? StoredBytes = null,
-        string? AssetTitle = null,
-        string? DerivationName = null,
-        string? DerivationNotes = null,
-        string? SourceArtifactId = null,
-        string[]? EngineVersions = null,
-        DirectFabSourceManifest? SourceManifest = null);
 
     private sealed record QuixelLocalEntry(
         string Name,

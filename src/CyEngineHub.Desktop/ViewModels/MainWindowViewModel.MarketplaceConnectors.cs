@@ -106,7 +106,9 @@ public sealed partial class MainWindowViewModel
             var operation = _taskScheduler.Enqueue(new CyEngineHub.Core.Tasks.HubTaskDefinition("Bibliothèque · " + connector.Name, "Préparer le package " + Path.GetFileName(path),
                 async (task, token) =>
                 {
-                    task.Report(null, "Copie, compression et manifeste JSON ; le fichier original est conservé.");
+                    task.Report(null, mode == LibraryPackageStorageMode.Uncompressed
+                        ? "Copie en dossier et création du manifeste. L’original est conservé."
+                        : "Création du ZIP et du manifeste. L’original est conservé.");
                     package = await ConnectorLibraryPackageService.ImportAsync(path, id, mode, profile, Path.Combine(DataDirectory, "ConnectorImports"),
                         new InlineProgress<DirectFabDownloadProgress>(p => task.Report(p.Fraction, p.Message)), token).ConfigureAwait(false);
                 }));

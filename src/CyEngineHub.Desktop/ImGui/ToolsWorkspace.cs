@@ -17,10 +17,8 @@ internal sealed unsafe partial class ImGuiWorkspace
         for (var index = 0; index < labels.Length; index++)
         {
             if (index > 0) Gui.SameLine();
-            if (vm.ToolsTabIndex == index) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            var clicked = Gui.Button(labels[index]);
+            var clicked = ToggleButton(labels[index], vm.ToolsTabIndex == index);
             Record("tools-tab/" + index);
-            if (vm.ToolsTabIndex == index) Gui.PopStyleColor();
             if (clicked) { vm.ToolsTabIndex = index; _toolsQuery = ""; }
         }
         Gui.Spacing();
@@ -168,7 +166,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         Gui.TextDisabled("INSTALLATION DÉTECTÉE"); Gui.Separator();
         if (_selectedToolchainInstallation is { } selected)
         {
-            Gui.TextWrapped(selected.Name); Gui.TextColored(ImGuiTheme.Accent, selected.Version + " · " + selected.Kind);
+            Gui.TextWrapped(selected.Name); Gui.TextColored(ImGuiTheme.AccentLabel, selected.Version + " · " + selected.Kind);
             Gui.TextWrapped(selected.Path); Gui.TextWrapped(selected.IssueSummary);
             Gui.Spacing(); ActionButton(selected, "Ouvrir le dossier", "OpenFolderCommand");
             Gui.TextWrapped("Détecté ne signifie pas compatible avec tous les moteurs. Consultez Diagnostic détaillé pour les versions requises.");

@@ -111,7 +111,7 @@ public sealed partial class App : Application, IAsyncDisposable
             var engineDiscovery = new EngineDiscoveryService(
                 [
                     new WindowsRegistryEngineDiscoverySource(),
-                    new EpicManifestEngineDiscoverySource(),
+                    new EpicManifestEngineDiscoverySource(logger: _logger),
                     new ConfiguredEngineDiscoverySource(
                         token => ReadPathsAsync(MainWindowViewModel.EngineRootsSetting, token)),
                 ],

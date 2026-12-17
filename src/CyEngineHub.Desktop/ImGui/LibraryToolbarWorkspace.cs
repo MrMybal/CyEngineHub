@@ -15,15 +15,9 @@ internal sealed unsafe partial class ImGuiWorkspace
     private void LibraryToggle(MainWindowViewModel vm, string label, string property)
     {
         var value = Flag(vm, property);
-        if (value)
-        {
-            Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            Gui.PushStyleColor(ImGuiCol.ButtonHovered, ImGuiTheme.Selected);
-            Gui.PushStyleColor(ImGuiCol.ButtonActive, ImGuiTheme.Primary);
-        }
-        if (Gui.Button(label + "###" + property)) Set(vm, "{Binding " + property + "}", !value);
+        if (ToggleButton(label + "###" + property, value)) Set(vm, "{Binding " + property + "}", !value);
         Record("library-filter/" + property);
-        if (value) { Record("library-filter-selected/" + property); Gui.PopStyleColor(3); }
+        if (value) Record("library-filter-selected/" + property);
         Record("check/" + property);
     }
     private void ToolbarGroup(string id, ref bool first, float right, float width, Action draw, bool alignRight = false)
@@ -42,17 +36,15 @@ internal sealed unsafe partial class ImGuiWorkspace
         ToolbarGroup("library-favorites", ref first, right, ViewModeButtonSize() + padding, () =>
         {
             var selected = vm.FavoritesOnly;
-            if (selected) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            if (Gui.Button("###favorite-filter", new(ViewModeButtonSize(), Gui.GetFrameHeight())))
+            if (ToggleButton("###favorite-filter", selected, new(ViewModeButtonSize(), Gui.GetFrameHeight())))
                 Set(vm, "{Binding FavoritesOnly}", !selected);
-            if (selected) Gui.PopStyleColor();
             Record("favorites/only"); Record("icon/favorites");
             if (selected) Record("favorites/selected");
             if (Gui.IsItemHovered()) Gui.SetTooltip(selected ? "Favoris uniquement · cliquer pour tout afficher" : "Afficher uniquement les favoris");
             var center = (Gui.GetItemRectMin() + Gui.GetItemRectMax()) / 2;
             var radius = Gui.GetFontSize() * .45f;
             var draw = Gui.GetWindowDrawList();
-            var color = selected ? Gui.ColorConvertFloat4ToU32(ImGuiTheme.Warning) : Gui.GetColorU32(ImGuiCol.Text);
+            var color = Gui.GetColorU32(ImGuiCol.Text);
             System.Numerics.Vector2 Point(int vertex)
             {
                 var angle = vertex * MathF.PI / 5 - MathF.PI / 2;

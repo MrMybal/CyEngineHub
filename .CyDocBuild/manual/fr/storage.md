@@ -5,7 +5,7 @@ description: Lisez les mesures partielles, réglez les quotas et nettoyez les do
 section: Réglages et maintenance
 parent: settings
 order: 20
-sourceRevision: 3
+sourceRevision: 5
 kind: guide
 previous: settings
 next: app-updates
@@ -15,6 +15,10 @@ next: app-updates
 Stockage est l’espace dédié à l’usage disque. Le démarrage lit son instantané ; l’analyse explicite parcourt les emplacements connus moteur/projet/DDC/Vault avec limites de temps/entrées, pas tous les disques. Mesures partielles et jonctions ignorées ne sont pas des totaux exacts.
 
 ## Lire les chiffres {#read-the-figures-correctly}
+
+Par défaut, le Hub conserve les fichiers dans un **dossier sans compression** avec leur manifeste. Ils sont directement accessibles. **ZIP sans compression** regroupe les fichiers dans une archive. Les niveaux **Rapide**, **Moyen**, **Élevé** et **Ultra** activent la compression ZIP. Conservez le manifeste avec le contenu dans les deux cas.
+
+Le quota tient compte de tous les fichiers du package, manifeste compris. Pour importer un kit, réservez les noms `content.zip` et `cyenginehub-package.json` ainsi que leurs variantes `.partial` au Hub. Si le kit contient l’un de ces fichiers à sa racine, renommez-le ou placez-le dans un sous-dossier avant l’import.
 
 L’empreinte moteur/projet inclut déjà ses sous-dossiers générés. N’additionnez pas DDC ou Safe Clean comme des consommations indépendantes. Un quota limite le placement, sans réserver physiquement l’espace. Le premier emplacement activé des bibliothèques ordonnées disposant de quota et d’espace reçoit un nouveau package. Cache, téléchargement temporaire, package final, décompression et retour arrière peuvent coexister.
 

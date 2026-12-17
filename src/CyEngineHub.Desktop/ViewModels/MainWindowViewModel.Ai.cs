@@ -332,7 +332,7 @@ public sealed partial class MainWindowViewModel
             {
                 var estimate = await owner._directFabClient.EstimateDownloadAsync(asset, version, cancellationToken).ConfigureAwait(false);
                 return new(assetId, source, variantId, estimate?.DownloadBytes, estimate?.UncompressedBytes, estimate?.FileCount,
-                    estimate is null ? "unknown" : "Fab manifest; full transfer without deduplication; final ZIP size unknown");
+                    estimate is null ? "unknown" : "Fab manifest, full transfer without deduplication, final storage size depends on the selected format");
             }
             catch (Exception exception) when (exception is HttpRequestException or CyEngineHub.Fab.Remote.DirectFabException or IOException)
             { return new(assetId, source, variantId, null, null, null, "unknown: manifest unavailable; reconnect or retry"); }

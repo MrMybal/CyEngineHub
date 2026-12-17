@@ -4,11 +4,16 @@ namespace CyEngineHub.Core.Settings;
 
 public sealed record ConnectorLibraryDirectory(string Path, long MaximumBytes = 0, bool Enabled = true);
 public sealed record MarketplaceConnectorSettings(bool Enabled, string DownloadDirectory,
-    string Compression = "ZipFastest", IReadOnlyList<ConnectorLibraryDirectory>? Libraries = null);
+    string Compression = MarketplaceConnectorSettingsStore.DefaultCompression, IReadOnlyList<ConnectorLibraryDirectory>? Libraries = null);
 
 /// <summary>One atomic settings value per connector; independent of all other marketplace forms.</summary>
 public sealed class MarketplaceConnectorSettingsStore(ISettingsStore settings)
 {
+    public const string DefaultCompression = "Uncompressed";
+
+    private static bool IsSupportedMode(string? mode) =>
+        mode is DefaultCompression or "ZipStore" or "ZipFastest" or "ZipBalanced" or "ZipHigh" or "ZipUltra";
+
     private static readonly SemaphoreSlim WriteGate = new(1, 1);
     private static string Prefix(string id)
     {
@@ -22,8 +27,11 @@ public sealed class MarketplaceConnectorSettingsStore(ISettingsStore settings)
         var prefix = Prefix(id);
         var json = await settings.GetAsync(prefix + ".settings.v2").ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(json))
-            return JsonSerializer.Deserialize<MarketplaceConnectorSettings>(json)
+        {
+            var stored = JsonSerializer.Deserialize<MarketplaceConnectorSettings>(json)
                 ?? throw new InvalidDataException("Paramètres du connecteur illisibles ; aucune valeur écrasée.");
+            return IsSupportedMode(stored.Compression) ? stored : stored with { Compression = DefaultCompression };
+        }
         var enabled = await settings.GetAsync(prefix + ".enabled.v1").ConfigureAwait(false);
         var directory = await settings.GetAsync(prefix + ".downloads.v1").ConfigureAwait(false);
         return new(!bool.TryParse(enabled, out var parsed) || parsed,
@@ -33,7 +41,7 @@ public sealed class MarketplaceConnectorSettingsStore(ISettingsStore settings)
     public async Task SaveAsync(string id, MarketplaceConnectorSettings snapshot)
     {
         var key = Prefix(id) + ".settings.v2";
-        if (snapshot.Compression is not ("Uncompressed" or "ZipStore" or "ZipFastest" or "ZipBalanced" or "ZipHigh" or "ZipUltra"))
+        if (!IsSupportedMode(snapshot.Compression))
             throw new ArgumentException("Mode de compression inconnu.");
         var path = snapshot.DownloadDirectory.Trim().Trim('"');
         if (!Path.IsPathFullyQualified(path)) throw new ArgumentException("Le dossier de téléchargement doit être un chemin absolu.");

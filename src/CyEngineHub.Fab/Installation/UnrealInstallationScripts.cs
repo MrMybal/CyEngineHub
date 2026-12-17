@@ -13,7 +13,7 @@ public sealed class UnrealContentPackInstallationScript(
 
     public FabInstallationScriptDescriptor Descriptor { get; } = new(
         ScriptId,
-        "Unreal · Importer un pack de contenu",
+        "Unreal · Installer le pack de contenu",
         "Import transactionnel dans Content avec staging, sauvegarde des conflits et reçu de rollback.",
         "CyEngineHub",
         [

@@ -5,7 +5,20 @@ namespace CyEngineHub.Desktop.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private string _packDownloadEstimateSummary = "Estimation non demandée. La taille finale du ZIP dépend du contenu et de la compression.";
+    public string FabDownloadTitle => SelectedRemoteFabAsset is { } asset
+        ? $"Télécharger · {asset.Title}" : "Variantes à télécharger";
+
+    public string FabDownloadStorageSummary
+    {
+        get
+        {
+            var quixel = SelectedRemoteFabAsset is { } asset && IsQuixelAsset(asset);
+            var option = quixel ? SelectedQuixelCompressionOption : SelectedFabCompressionOption;
+            return $"{option?.DisplayLabel ?? "Dossier sans compression"} · Paramètres → Marketplaces → {(quixel ? "Megascans" : "Fab")}";
+        }
+    }
+
+    private string _packDownloadEstimateSummary = "Estimez le volume à télécharger et la taille des fichiers extraits.";
     private readonly Dictionary<string, (DateTimeOffset Time, DirectFabDownloadEstimate Estimate)> _packEstimates = [];
     public string PackDownloadEstimateSummary
     {
@@ -49,6 +62,6 @@ public sealed partial class MainWindowViewModel
             .ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(versions.Select(version => version.ArtifactId))) return;
         PackDownloadEstimateSummary = $"{versions.Length} variante(s) · transfert connu : {FormatBytes(transfer)} · brut connu : {FormatBytes(raw)}" +
             (unknown > 0 ? $" · {unknown} taille(s) inconnue(s), total incomplet." : ".") +
-            " ZIP final non prévisible ; prévoyez aussi l’espace temporaire pour l’extraction et le packaging.";
+            " Prévoyez aussi l’espace temporaire nécessaire à l’extraction.";
     }
 }

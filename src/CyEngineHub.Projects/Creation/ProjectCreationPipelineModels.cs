@@ -69,7 +69,8 @@ public sealed record ProjectPostCreationContext(
     EngineFamily Engine,
     string EngineAssociation,
     string? EngineRoot,
-    IReadOnlyDictionary<string, string> Configuration);
+    IReadOnlyDictionary<string, string> Configuration,
+    bool UseEnginePluginDefaults = false);
 
 public sealed record ProjectPostCreationScriptResult(
     string ScriptId,
@@ -109,4 +110,5 @@ public sealed record ProjectCreationReceipt(
     IReadOnlyList<string> DisabledPlugins,
     IReadOnlyList<string> StarterCollections,
     IReadOnlyList<string> StarterAssetIds,
-    IReadOnlyList<ProjectPostCreationScriptResult> PostCreationResults);
+    IReadOnlyList<ProjectPostCreationScriptResult> PostCreationResults,
+    bool UseEnginePluginDefaults = false);

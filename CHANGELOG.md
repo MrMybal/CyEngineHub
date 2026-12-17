@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.0-alpha.50] - 2026-12-17
+<!-- cyinstaller: severity=recommended -->
+
+- Store new marketplace downloads in plain folders by default. Keep existing preferences and offer five ZIP options per source.
+- Show the selected format before downloading. Improve tab contrast, keyboard focus, status colours and the layout of narrow windows.
+- Check stored Fab variants before removal or reuse. Resume interrupted downloads more reliably and flag hidden installation targets.
+- Preserve newer file edits during import recovery and improve Unreal project creation and engine detection.
+
 ## [2.0.0-alpha.49] - 2026-12-05
 <!-- cyinstaller: severity=recommended -->
 

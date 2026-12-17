@@ -49,7 +49,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         if (engine is null) { Gui.TextWrapped("Sélectionnez un moteur dans la liste."); return; }
         if (_focusCompilation) { vm.EngineDetailsTab = 2; _focusCompilation = false; }
         Gui.TextUnformatted(unreal?.DisplayName ?? Value(engine, "Name")); Gui.SameLine();
-        Gui.TextColored(ImGuiTheme.Accent, unreal?.VersionLabel ?? Value(engine, "Version"));
+        Gui.TextColored(ImGuiTheme.AccentLabel, unreal?.VersionLabel ?? Value(engine, "Version"));
         if (unreal is not null)
         {
             Gui.SameLine(); Gui.TextColored(unreal.Engine.Health == EngineHealth.Healthy ? ImGuiTheme.Success : ImGuiTheme.Warning,
@@ -64,10 +64,8 @@ internal sealed unsafe partial class ImGuiWorkspace
         {
             if (index > 0 && Gui.GetContentRegionAvail().X > Gui.CalcTextSize(tabs[index]).X + 24) Gui.SameLine();
             var selected = vm.EngineDetailsTab == index;
-            if (selected) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            var clicked = Gui.Button(tabs[index]);
+            var clicked = ToggleButton(tabs[index], selected);
             Record("engine-detail-tab/" + index);
-            if (selected) Gui.PopStyleColor();
             if (clicked) vm.EngineDetailsTab = index;
         }
         Gui.Separator();

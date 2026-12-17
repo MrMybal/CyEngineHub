@@ -140,6 +140,7 @@ public sealed class GodotFabAssetImportService : IGodotFabAssetImportService
             throw Failure("Le staging d’annulation existe déjà.", "RollbackGodotImport", rollbackStaging);
         }
 
+        ValidateBackup(receipt, "RollbackGodotImport", cancellationToken);
         var importedMoved = false;
         var backupRestored = false;
         try
@@ -202,6 +203,23 @@ public sealed class GodotFabAssetImportService : IGodotFabAssetImportService
         return new GodotFabAssetImportPlan(id, sourceRoot, displayName, projectRoot, target, inventory.Files, inventory.SkippedFileCount, inventory.TotalBytes, targetExists, existingTreeSha, backup, created, created.Add(PlanLifetime));
     }
 
+    private static void ValidateBackup(GodotFabAssetImportReceipt receipt, string operation, CancellationToken cancellationToken)
+    {
+        if (receipt.ReplacedExistingImport)
+        {
+            if (string.IsNullOrWhiteSpace(receipt.BackupDirectory) || !Directory.Exists(receipt.BackupDirectory))
+            {
+                throw Failure("Le backup de l’import Godot est introuvable.", operation, receipt.BackupDirectory);
+            }
+            EnsureNoReparsePoint(GetWorkspaceRoot(receipt.TargetProjectRoot), receipt.BackupDirectory);
+            var backupTreeSha = ComputeTreeFingerprint(receipt.BackupDirectory, cancellationToken);
+            if (!string.Equals(backupTreeSha, receipt.BackupTreeSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw Failure("Le backup de l’import Godot a été modifié.", operation, receipt.BackupDirectory);
+            }
+        }
+    }
+
     private static GodotFabAssetRollbackPlan PrepareRollback(GodotFabAssetImportReceipt receipt, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(receipt);
@@ -213,19 +231,7 @@ public sealed class GodotFabAssetImportService : IGodotFabAssetImportService
 
         ValidateGodotProject(receipt.TargetProjectRoot);
         ValidateImportedTree(receipt, cancellationToken);
-        if (receipt.ReplacedExistingImport)
-        {
-            if (string.IsNullOrWhiteSpace(receipt.BackupDirectory) || !Directory.Exists(receipt.BackupDirectory))
-            {
-                throw Failure("Le backup de l’import Godot est introuvable.", "PrepareGodotRollback", receipt.BackupDirectory);
-            }
-            EnsureNoReparsePoint(GetWorkspaceRoot(receipt.TargetProjectRoot), receipt.BackupDirectory);
-            var backupTreeSha = ComputeTreeFingerprint(receipt.BackupDirectory, cancellationToken);
-            if (!string.Equals(backupTreeSha, receipt.BackupTreeSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw Failure("Le backup de l’import Godot a été modifié.", "PrepareGodotRollback", receipt.BackupDirectory);
-            }
-        }
+        ValidateBackup(receipt, "PrepareGodotRollback", cancellationToken);
 
         var id = Guid.NewGuid();
         var created = DateTimeOffset.UtcNow;

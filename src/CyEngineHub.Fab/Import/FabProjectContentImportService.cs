@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using CyEngineHub.Projects.Parsing;
 
 namespace CyEngineHub.Fab.Import;
 
@@ -93,12 +94,21 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
         EnsureNoExistingReparsePoint(targetRoot, stagingRoot);
         EnsureNoExistingReparsePoint(targetRoot, backupRoot);
 
-        var writtenDestinations = new List<(string Destination, bool Existed)>();
+        if (plan.Id == Guid.Empty || !SamePath(targetContent, Path.Combine(targetRoot, "Content")) ||
+            !SamePath(backupRoot, Path.Combine(targetRoot, "Saved", "CyEngineHubFabBackups", $"{plan.CreatedAt:yyyyMMdd-HHmmss}-{plan.Id:N}")))
+            throw new FabContentOperationException("Plan d’import incohérent.", "ExecuteImport", targetRoot);
+
+        var changes = new List<FileChange>();
+        var stagedHashes = new Dictionary<string, string>(PathComparer);
+        var keepStaging = false;
         var receiptFiles = new List<FabImportedFileReceipt>(plan.Files.Count);
         var backedUpCount = 0;
+        ReserveStaging(stagingRoot, "ExecuteImport");
         try
         {
-            Directory.CreateDirectory(stagingRoot);
+            if (File.Exists(GetReceiptPath(targetRoot, plan.Id)) || File.Exists(GetLegacyReceiptPath(targetRoot, plan.Id)) ||
+                Directory.Exists(backupRoot))
+                throw new FabContentOperationException("Ce plan a déjà été utilisé. Relancez l’analyse.", "ExecuteImport", targetRoot);
             var completed = 0;
             foreach (var file in plan.Files)
             {
@@ -108,8 +118,8 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
                 var staged = CombineContained(stagingRoot, file.RelativePath);
                 EnsureNoExistingReparsePoint(stagingRoot, staged);
                 Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
-                await CopyFileAsync(source, staged, overwrite: false, cancellationToken)
-                    .ConfigureAwait(false);
+                stagedHashes.Add(file.RelativePath, await CopyFileWithSha256Async(source, staged, cancellationToken)
+                    .ConfigureAwait(false));
                 completed++;
                 progress?.Report(new FabProjectImportProgress(
                     completed,
@@ -131,44 +141,28 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
                         destination);
                 }
 
+                var staged = CombineContained(stagingRoot, file.RelativePath);
+                File.SetLastWriteTimeUtc(staged, file.LastWriteTimeUtc.UtcDateTime);
+                var importedSha256 = stagedHashes[file.RelativePath];
+                var change = new FileChange(destination);
+                changes.Add(change);
                 long? originalLength = null;
                 DateTimeOffset? originalLastWriteTimeUtc = null;
                 string? originalSha256 = null;
                 if (exists)
                 {
-                    var originalInfo = new FileInfo(destination);
-                    originalLength = originalInfo.Length;
-                    originalLastWriteTimeUtc = originalInfo.LastWriteTimeUtc;
                     var backup = CombineContained(backupRoot, file.RelativePath);
                     EnsureNoExistingReparsePoint(targetRoot, backup);
-                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
-                    originalSha256 = await CopyFileWithSha256Async(
-                            destination,
-                            backup,
-                            overwrite: false,
-                            cancellationToken)
-                        .ConfigureAwait(false);
-                    File.SetLastWriteTimeUtc(backup, originalInfo.LastWriteTimeUtc);
+                    change.MoveAside(backup);
+                    var original = new FileInfo(backup);
+                    originalLength = original.Length;
+                    originalLastWriteTimeUtc = original.LastWriteTimeUtc;
+                    originalSha256 = await ComputeSha256Async(backup, cancellationToken).ConfigureAwait(false);
                     backedUpCount++;
                 }
 
-                var staged = CombineContained(stagingRoot, file.RelativePath);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                string importedSha256;
-                if (!plan.AllowReplacement)
-                {
-                    importedSha256 = await ComputeSha256Async(staged, cancellationToken).ConfigureAwait(false);
-                    // Staging lives on the project volume. A non-replacing move is atomic;
-                    // never mark an unowned concurrent file for rollback deletion.
-                    File.Move(staged, destination, overwrite: false);
-                    writtenDestinations.Add((destination, false));
-                }
-                else
-                {
-                    writtenDestinations.Add((destination, exists));
-                    importedSha256 = await CopyFileWithSha256Async(staged, destination, overwrite: true, cancellationToken).ConfigureAwait(false);
-                }
-                File.SetLastWriteTimeUtc(destination, file.LastWriteTimeUtc.UtcDateTime);
+                change.Publish(staged, importedSha256);
                 var importedInfo = new FileInfo(destination);
                 receiptFiles.Add(new FabImportedFileReceipt(
                     file.RelativePath,
@@ -206,41 +200,20 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
                 backedUpCount == 0 ? null : backupRoot,
                 receipt);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception)
         {
-            await RollbackAsync(writtenDestinations, backupRoot, targetContent)
-                .ConfigureAwait(false);
-            throw;
-        }
-        catch (Exception exception) when (exception is not FabContentOperationException)
-        {
-            var rollbackErrors = await RollbackAsync(
-                    writtenDestinations,
-                    backupRoot,
-                    targetContent)
-                .ConfigureAwait(false);
-            var suffix = rollbackErrors.Count == 0
-                ? " Les modifications partielles ont été annulées."
-                : $" Rollback incomplet : {string.Join(" · ", rollbackErrors.Take(3))}";
-            throw new FabContentOperationException(
-                $"Échec de l’import Fab : {exception.Message}.{suffix}",
-                "ExecuteImport",
-                targetContent,
-                exception);
-        }
-        catch (FabContentOperationException)
-        {
-            await RollbackAsync(writtenDestinations, backupRoot, targetContent)
-                .ConfigureAwait(false);
-            throw;
+            keepStaging = true;
+            keepStaging = !await RestoreChangesAsync(changes).ConfigureAwait(false);
+            if (keepStaging)
+                throw new FabContentOperationException(
+                    $"Restauration incomplète. Vérifiez {backupRoot} et {stagingRoot}.", "ExecuteImport", targetContent, exception);
+            if (exception is OperationCanceledException or FabContentOperationException) throw;
+            throw new FabContentOperationException($"Échec de l’import Fab : {exception.Message}. Modifications annulées.",
+                "ExecuteImport", targetContent, exception);
         }
         finally
         {
-            DeleteTemporaryDirectory(stagingRoot, targetRoot);
-            if (backedUpCount == 0)
-            {
-                DeleteTemporaryDirectory(backupRoot, targetRoot);
-            }
+            if (!keepStaging) DeleteTemporaryDirectory(stagingRoot, targetRoot);
         }
     }
 
@@ -388,54 +361,50 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
             targetRoot,
             Path.Combine("Saved", "CyEngineHubFabRollbackStaging", plan.Id.ToString("N")));
         EnsureNoExistingReparsePoint(targetRoot, stagingRoot);
-        var stagedDestinations = new List<(string Staged, string Destination, DateTime LastWriteTimeUtc)>();
+        var changes = new List<FileChange>();
+        var keepStaging = false;
+        ReserveStaging(stagingRoot, "ExecuteRollback");
         try
         {
-            Directory.CreateDirectory(stagingRoot);
             var completed = 0;
+            var replacements = Path.Combine(stagingRoot, "originals");
+            var displaced = Path.Combine(stagingRoot, "installed");
             foreach (var file in receipt.Files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var destination = CombineContained(targetContent, file.RelativePath);
-                var staged = CombineContained(stagingRoot, file.RelativePath);
-                EnsureNoExistingReparsePoint(stagingRoot, staged);
-                Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
-                await CopyFileAsync(destination, staged, overwrite: false, cancellationToken)
-                    .ConfigureAwait(false);
-                var lastWriteTimeUtc = File.GetLastWriteTimeUtc(destination);
-                File.SetLastWriteTimeUtc(staged, lastWriteTimeUtc);
-                stagedDestinations.Add((staged, destination, lastWriteTimeUtc));
-                completed++;
-                progress?.Report(new FabProjectImportProgress(
-                    completed,
-                    receipt.Files.Count * 2,
-                    $"Sauvegarde de sécurité · {file.RelativePath}"));
+                if (file.ReplacedExisting)
+                {
+                    var backup = CombineContained(receipt.BackupDirectory!, file.RelativePath);
+                    EnsureNoExistingReparsePoint(targetRoot, backup);
+                    var staged = CombineContained(replacements, file.RelativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+                    var hash = await CopyFileWithSha256Async(backup, staged, cancellationToken).ConfigureAwait(false);
+                    if (!string.Equals(hash, file.OriginalSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException($"Sauvegarde modifiée : {file.RelativePath}");
+                    File.SetLastWriteTimeUtc(staged, file.OriginalLastWriteTimeUtc!.Value.UtcDateTime);
+                }
+                progress?.Report(new FabProjectImportProgress(++completed, receipt.Files.Count * 2,
+                    $"Préparation de l’annulation · {file.RelativePath}"));
             }
 
             foreach (var file in receipt.Files.Reverse())
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var destination = CombineContained(targetContent, file.RelativePath);
+                EnsureNoExistingReparsePoint(targetRoot, destination);
+                var moved = CombineContained(displaced, file.RelativePath);
+                var change = new FileChange(destination);
+                changes.Add(change);
+                // Verify the exact file taken out of Content, even if the editor saved it after preflight.
+                change.MoveAside(moved);
+                var info = new FileInfo(moved);
+                if (info.Length != file.ImportedLength || info.LastWriteTimeUtc != file.ImportedLastWriteTimeUtc.UtcDateTime ||
+                    !string.Equals(await ComputeSha256Async(moved, cancellationToken).ConfigureAwait(false),
+                        file.ImportedSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException($"Fichier modifié pendant l’annulation : {file.RelativePath}");
                 if (file.ReplacedExisting)
-                {
-                    var backupRoot = receipt.BackupDirectory!;
-                    var backup = CombineContained(backupRoot, file.RelativePath);
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    await CopyFileAsync(backup, destination, overwrite: true, cancellationToken)
-                        .ConfigureAwait(false);
-                    File.SetLastWriteTimeUtc(
-                        destination,
-                        file.OriginalLastWriteTimeUtc!.Value.UtcDateTime);
-                }
-                else
-                {
-                    File.Delete(destination);
-                }
-
-                completed++;
-                progress?.Report(new FabProjectImportProgress(
-                    completed,
-                    receipt.Files.Count * 2,
+                    change.Publish(CombineContained(replacements, file.RelativePath), file.OriginalSha256!);
+                progress?.Report(new FabProjectImportProgress(++completed, receipt.Files.Count * 2,
                     $"Annulation · {file.RelativePath}"));
             }
 
@@ -448,27 +417,19 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
                 receipt.CreatedFileCount,
                 rolledBackReceipt);
         }
-        catch (OperationCanceledException)
-        {
-            await RestoreRollbackStagingAsync(stagedDestinations).ConfigureAwait(false);
-            throw;
-        }
         catch (Exception exception)
         {
-            var restoreErrors = await RestoreRollbackStagingAsync(stagedDestinations)
-                .ConfigureAwait(false);
-            var suffix = restoreErrors.Count == 0
-                ? " Les fichiers importés ont été remis en place."
-                : $" Restauration incomplète : {string.Join(" · ", restoreErrors.Take(3))}";
-            throw new FabContentOperationException(
-                $"Échec de l’annulation Fab : {exception.Message}.{suffix}",
-                "ExecuteRollback",
-                receipt.TargetProjectPath,
-                exception);
+            keepStaging = true;
+            keepStaging = !await RestoreChangesAsync(changes).ConfigureAwait(false);
+            if (!keepStaging && exception is OperationCanceledException) throw;
+            var suffix = keepStaging ? $"Restauration incomplète. Fichiers conservés dans {stagingRoot}." :
+                "Les fichiers déplacés ont été remis en place.";
+            throw new FabContentOperationException($"Échec de l’annulation Fab : {exception.Message}. {suffix}",
+                "ExecuteRollback", receipt.TargetProjectPath, exception);
         }
         finally
         {
-            DeleteTemporaryDirectory(stagingRoot, targetRoot);
+            if (!keepStaging) DeleteTemporaryDirectory(stagingRoot, targetRoot);
         }
     }
 
@@ -702,29 +663,17 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
             return null;
         }
 
-        var info = new FileInfo(projectPath);
-        if (info.Length > 2 * 1024 * 1024)
-        {
-            return null;
-        }
-
         try
         {
-            using var stream = new FileStream(
-                projectPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete);
-            using var document = JsonDocument.Parse(stream);
-            return document.RootElement.TryGetProperty("EngineAssociation", out var value) &&
-                   value.ValueKind == JsonValueKind.String
-                ? value.GetString()
-                : null;
+            using var stream = new FileStream(projectPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length > 2 * 1024 * 1024)
+                throw new FabContentOperationException("Le descripteur Unreal dépasse 2 Mio.", "ValidateCompatibility", projectPath);
+            return new UprojectDescriptorParser().ReadEngineAssociation(stream);
         }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or System.Text.DecoderFallbackException)
         {
-            return null;
+            throw new FabContentOperationException("Lecture du descripteur Unreal impossible. Vérifiez le projet.",
+                "ValidateCompatibility", projectPath, exception);
         }
     }
 
@@ -789,7 +738,8 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
                 }
             }
 
-            File.Move(temporaryPath, receiptPath, overwrite: true);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, receiptPath, overwrite: !receipt.IsApplied);
             DeleteLegacyReceiptAfterMigration(
                 targetRoot,
                 receipt.Id,
@@ -1073,37 +1023,11 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
         RejectReparsePoint(path);
     }
 
-    private static async Task CopyFileAsync(
-        string source,
-        string destination,
-        bool overwrite,
-        CancellationToken cancellationToken)
-    {
-        var destinationMode = overwrite ? FileMode.Create : FileMode.CreateNew;
-        await using var input = new FileStream(
-            source,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            1024 * 1024,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        await using var output = new FileStream(
-            destination,
-            destinationMode,
-            FileAccess.Write,
-            FileShare.None,
-            1024 * 1024,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        await input.CopyToAsync(output, 1024 * 1024, cancellationToken).ConfigureAwait(false);
-    }
-
     private static async Task<string> CopyFileWithSha256Async(
         string source,
         string destination,
-        bool overwrite,
         CancellationToken cancellationToken)
     {
-        var destinationMode = overwrite ? FileMode.Create : FileMode.CreateNew;
         await using var input = new FileStream(
             source,
             FileMode.Open,
@@ -1113,7 +1037,7 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         await using var output = new FileStream(
             destination,
-            destinationMode,
+            FileMode.CreateNew,
             FileAccess.Write,
             FileShare.None,
             1024 * 1024,
@@ -1154,66 +1078,68 @@ public sealed class FabProjectContentImportService : IFabProjectContentImportSer
         return Convert.ToHexString(hash);
     }
 
-    private static async Task<IReadOnlyList<string>> RestoreRollbackStagingAsync(
-        IReadOnlyList<(string Staged, string Destination, DateTime LastWriteTimeUtc)> stagedFiles)
+    private static void ReserveStaging(string path, string operation)
     {
-        var errors = new List<string>();
-        foreach (var (staged, destination, lastWriteTimeUtc) in stagedFiles)
+        // Directory.CreateDirectory alone would allow two callers to share the same transaction.
+        var reservation = path + $".{Guid.NewGuid():N}";
+        Directory.CreateDirectory(reservation);
+        try { Directory.Move(reservation, path); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            try
-            {
-                if (!File.Exists(staged))
-                {
-                    continue;
-                }
-
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(staged, destination, overwrite: true);
-                File.SetLastWriteTimeUtc(destination, lastWriteTimeUtc);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                errors.Add(exception.Message);
-            }
+            Directory.Delete(reservation);
+            throw new FabContentOperationException("Préparation déjà utilisée ou inaccessible.", operation, path, exception);
         }
-
-        await Task.CompletedTask.ConfigureAwait(false);
-        return errors;
     }
 
-    private static async Task<IReadOnlyList<string>> RollbackAsync(
-        IReadOnlyList<(string Destination, bool Existed)> writtenDestinations,
-        string backupRoot,
-        string targetContent)
+    private sealed class FileChange(string destination)
     {
-        var errors = new List<string>();
-        foreach (var (destination, existed) in writtenDestinations.Reverse())
+        private string? _previous;
+        private string? _publishedFrom;
+        private string? _publishedHash;
+
+        public void MoveAside(string path)
         {
-            try
-            {
-                if (existed)
-                {
-                    var relative = Path.GetRelativePath(targetContent, destination);
-                    var backup = CombineContained(backupRoot, relative);
-                    if (File.Exists(backup))
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                        File.Copy(backup, destination, overwrite: true);
-                    }
-                }
-                else if (File.Exists(destination))
-                {
-                    File.Delete(destination);
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                errors.Add(exception.Message);
-            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Move(destination, path);
+            _previous = path;
         }
 
-        await Task.CompletedTask.ConfigureAwait(false);
-        return errors;
+        public void Publish(string staged, string hash)
+        {
+            // A concurrent save must never be replaced, even in backup-replace mode.
+            File.Move(staged, destination);
+            _publishedFrom = staged;
+            _publishedHash = hash;
+        }
+
+        public async Task RestoreAsync()
+        {
+            if (_publishedFrom is not null)
+            {
+                File.Move(destination, _publishedFrom);
+                var current = await ComputeSha256Async(_publishedFrom, CancellationToken.None).ConfigureAwait(false);
+                if (!string.Equals(current, _publishedHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Move(_publishedFrom, destination);
+                    throw new IOException($"Modification concurrente conservée dans {destination}.");
+                }
+            }
+            if (_previous is not null) File.Move(_previous, destination);
+        }
+    }
+
+    private static async Task<bool> RestoreChangesAsync(List<FileChange> changes)
+    {
+        var complete = true;
+        for (var index = changes.Count - 1; index >= 0; index--)
+        {
+            try { await changes[index].RestoreAsync().ConfigureAwait(false); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                complete = false;
+            }
+        }
+        return complete;
     }
 
     private static void DeleteTemporaryDirectory(string path, string targetRoot)

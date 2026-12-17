@@ -40,11 +40,12 @@ public static class MarketplaceStorageRouter
     {
         ArgumentNullException.ThrowIfNull(download);
         ArgumentNullException.ThrowIfNull(profile);
-        var requiredBytes = Math.Max(0, download.StoredBytes ?? download.DownloadedBytes);
         var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(download.DestinationDirectory));
         if (!Directory.Exists(source)) throw new DirectoryNotFoundException(source);
         var diskProgress = new LibraryPackageProgress(progress, DirectFabDownloadPhase.Placement);
         diskProgress.Stage("Sélection de la bibliothèque de destination…");
+        // Quotas count every file, including the manifest and any generated metadata.
+        var requiredBytes = await Task.Run(() => MeasureDirectory(source, cancellationToken), cancellationToken).ConfigureAwait(false);
         var failures = new List<string>();
         foreach (var (location, root, priority) in EnabledLibraries(profile))
         {
@@ -69,7 +70,7 @@ public static class MarketplaceStorageRouter
                     return download;
                 }
                 if (IsChildOrSame(source, root)) throw new IOException("La bibliothèque ne peut pas se trouver dans le package à déplacer.");
-                var placed = await MoveIntoLibraryAsync(download, choice, source, destinationGroup, sameVolume, diskProgress, cancellationToken)
+                var placed = await MoveIntoLibraryAsync(download, choice, source, destinationGroup, sameVolume, requiredBytes, diskProgress, cancellationToken)
                     .ConfigureAwait(false);
                 if (placed is not null) return placed;
                 failures.Add(DescribeSpace(choice));
@@ -160,6 +161,7 @@ public static class MarketplaceStorageRouter
         string source,
         string? destinationGroup,
         bool sameVolume,
+        long requiredBytes,
         LibraryPackageProgress progress,
         CancellationToken cancellationToken)
     {
@@ -183,7 +185,7 @@ public static class MarketplaceStorageRouter
         }
         if (!sameVolume)
         {
-            if (GetDiskFreeBytes(destinationParent) < Math.Max(0, download.StoredBytes ?? download.DownloadedBytes))
+            if (GetDiskFreeBytes(destinationParent) < requiredBytes)
                 return null;
             cleanupWarning = await CopyPublishAndCleanAsync(source, destination, progress, cancellationToken).ConfigureAwait(false);
         }

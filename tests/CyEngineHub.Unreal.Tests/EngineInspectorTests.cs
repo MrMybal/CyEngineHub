@@ -76,6 +76,37 @@ public sealed class EngineInspectorTests : IDisposable
         Assert.Empty(engine.HealthIssues);
     }
 
+    [Theory]
+    [InlineData(4, 27, "UE_4.27")]
+    [InlineData(5, 9, "QuixelBridge_5.9")]
+    [InlineData(5, 9, "FabPlugin_5.9")]
+    public async Task EpicDiscoveryAndCachedEntriesUseTheInstalledEngineVersion(int major, int minor, string staleId)
+    {
+        var version = $"{major}.{minor}";
+        var root = Path.Combine(_testDirectory, "UE_" + version);
+        var build = Directory.CreateDirectory(Path.Combine(root, "Engine", "Build")).FullName;
+        var bin = Directory.CreateDirectory(Path.Combine(root, "Engine", "Binaries", "Win64")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(build, "Build.version"),
+            JsonSerializer.Serialize(new { MajorVersion = major, MinorVersion = minor, PatchVersion = 2 }));
+        await File.WriteAllTextAsync(Path.Combine(build, "InstalledBuild.txt"), "");
+        await File.WriteAllTextAsync(Path.Combine(bin, major == 4 ? "UE4Editor.exe" : "UnrealEditor.exe"), "");
+        var manifests = Directory.CreateDirectory(Path.Combine(_testDirectory, "Epic", "EpicGamesLauncher", "Data", "Manifests")).FullName;
+        foreach (var app in new[] { "QuixelBridge_", "FabPlugin_", "UE_" })
+            await File.WriteAllTextAsync(Path.Combine(manifests, app + ".item"),
+                JsonSerializer.Serialize(new { InstallLocation = root, AppName = app + version, DisplayName = app }));
+        await File.WriteAllTextAsync(Path.Combine(manifests, "invalid-null.item"), "null");
+        await File.WriteAllTextAsync(Path.Combine(manifests, "invalid-array.item"), "[]");
+        var candidate = Assert.Single(await new EpicManifestEngineDiscoverySource(_testDirectory).DiscoverAsync());
+        Assert.Equal(version, candidate.Identifier);
+        var engine = await new EngineInspector().InspectAsync(candidate);
+        Assert.NotNull(engine);
+        Assert.Equal(version, engine.AssociationId);
+        var cached = engine with { AssociationId = staleId, DisplayName = "Quixel Bridge" };
+        var refreshed = Assert.Single(await EngineCatalogValidation.ValidateAsync([cached]));
+        Assert.Equal(version, refreshed.AssociationId);
+        Assert.Equal("Unreal Engine " + version, refreshed.DisplayName);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_testDirectory))

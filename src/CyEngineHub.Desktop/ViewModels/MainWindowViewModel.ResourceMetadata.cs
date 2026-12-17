@@ -120,7 +120,7 @@ public sealed partial class MainWindowViewModel
     {
         if (item is RemoteFabAssetCardViewModel card)
         {
-            var rows = _fabStoredDownloads.Where(row => IsStoredDownloadForAsset(row, card.Asset.AssetId, card.Name, NormalizeAssetSource(card.Asset))).ToArray();
+            var rows = _fabStoredDownloads.Where(row => IsStoredDownloadForAsset(row, card.Asset.AssetId, NormalizeAssetSource(card.Asset))).ToArray();
             return rows.Any(row => _resourceMeasurements.GetValueOrDefault(NormalizeResourcePath(row.Path))?.Id.StartsWith("pack-metadata:", StringComparison.Ordinal) == true)
                 ? "Taille stockée déclarée (manifeste / historique), hors fichiers annexes. Tout revérifier mesure l’espace disque réel." : "Somme des versions locales, dossiers dédupliqués.";
         }
@@ -203,7 +203,7 @@ public sealed partial class MainWindowViewModel
         };
         var asset = selected switch { RemoteFabAssetCardViewModel card => card.Asset, RemoteFabAsset remote => remote, _ => null };
         if (asset is not null)
-            roots = _fabStoredDownloads.Where(item => IsStoredDownloadForAsset(item, asset.AssetId, asset.Title, NormalizeAssetSource(asset)))
+            roots = _fabStoredDownloads.Where(item => IsStoredDownloadForAsset(item, asset.AssetId, NormalizeAssetSource(asset)))
                 .Select(item => new FootprintTarget(StorageCategory.MarketplaceLibrary, asset.Title, item.Path));
         else if (selected is not null) roots = roots.Where(item => NormalizeResourcePath(item.Path).Equals(NormalizeResourcePath(ReadResourcePath(selected)), StringComparison.OrdinalIgnoreCase));
         return roots.DistinctBy(item => NormalizeResourcePath(item.Path), StringComparer.OrdinalIgnoreCase).ToArray();

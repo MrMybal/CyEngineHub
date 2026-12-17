@@ -131,11 +131,14 @@ public sealed class LibraryPackageService
         try { tree = PackageFileTree.Read(root, cancellationToken); }
         catch (InvalidDataException exception) { throw new DirectFabException(exception.Message, exception); }
         var files = tree.Files;
-        files.RemoveAll(file => string.Equals(file.DirectoryName, root, StringComparison.Ordinal) &&
+        var collision = files.FirstOrDefault(file => string.Equals(file.DirectoryName, root, StringComparison.OrdinalIgnoreCase) &&
             (file.Name.Equals(ManifestFileName, StringComparison.OrdinalIgnoreCase) ||
              file.Name.Equals(ManifestFileName + ".partial", StringComparison.OrdinalIgnoreCase) ||
              file.Name.Equals(ArchiveFileName, StringComparison.OrdinalIgnoreCase) ||
              file.Name.Equals(ArchiveFileName + ".partial", StringComparison.OrdinalIgnoreCase)));
+        if (collision is not null)
+            throw new DirectFabException($"Nom réservé à la racine du package ({collision.Name}). Renommez ce fichier ou placez-le dans un sous-dossier.");
+        if (files.Count == 0) throw new DirectFabException("Le package ne contient aucun fichier.");
         var uncompressedBytes = files.Sum(file => file.Length);
         var entryPoints = files
             .Where(file => IsEntryPoint(file.Extension))
@@ -159,7 +162,6 @@ public sealed class LibraryPackageService
             {
                 var archivePath = Path.Combine(root, ArchiveFileName);
                 var temporaryArchive = archivePath + ".partial";
-                if (File.Exists(temporaryArchive)) File.Delete(temporaryArchive);
                 await CreateArchiveAsync(
                         root,
                         files,
@@ -169,7 +171,7 @@ public sealed class LibraryPackageService
                         diskProgress,
                         cancellationToken)
                     .ConfigureAwait(false);
-                File.Move(temporaryArchive, archivePath, overwrite: true);
+                File.Move(temporaryArchive, archivePath);
                 archiveFile = ArchiveFileName;
                 storedBytes = new FileInfo(archivePath).Length;
             }
@@ -208,6 +210,7 @@ public sealed class LibraryPackageService
                     : "Manifeste prêt, fichiers conservés sans compression.", finished: true);
             return download with
             {
+                FileCount = files.Count,
                 DownloadedBytes = storedBytes,
                 PackageKind = contentKind.ToString(),
                 StorageMode = storageMode.ToString(),
@@ -340,7 +343,7 @@ public sealed class LibraryPackageService
 
     private static string FormatStorageMode(LibraryPackageStorageMode mode) => mode switch
     {
-        LibraryPackageStorageMode.ZipStore => "ZIP stockage",
+        LibraryPackageStorageMode.ZipStore => "ZIP sans compression",
         LibraryPackageStorageMode.ZipFastest => "ZIP rapide",
         LibraryPackageStorageMode.ZipBalanced => "ZIP moyen",
         LibraryPackageStorageMode.ZipHigh => "ZIP élevé",
@@ -357,7 +360,7 @@ public sealed class LibraryPackageService
         var temporary = path + ".partial";
         await using (var output = new FileStream(
                          temporary,
-                         FileMode.Create,
+                         FileMode.CreateNew,
                          FileAccess.Write,
                          FileShare.None,
                          BufferSize,
@@ -366,7 +369,7 @@ public sealed class LibraryPackageService
             await JsonSerializer.SerializeAsync(output, manifest, JsonOptions, cancellationToken)
                 .ConfigureAwait(false);
         }
-        File.Move(temporary, path, overwrite: true);
+        File.Move(temporary, path);
     }
 
     private static bool IsEntryPoint(string extension) =>
@@ -381,7 +384,7 @@ public sealed class LibraryPackageService
         string.IsNullOrWhiteSpace(value) ? "[sans extension]" : value.ToLowerInvariant();
 
     private static string NormalizeSource(RemoteFabAsset asset) =>
-        asset.Source.StartsWith("cyenginehub.marketplace-", StringComparison.Ordinal)
+        asset.Source == FabWebLibraryClient.Source || asset.Source.StartsWith("cyenginehub.marketplace-", StringComparison.Ordinal)
             ? asset.Source
             :
         asset.Source.Contains("quixel", StringComparison.OrdinalIgnoreCase) ||

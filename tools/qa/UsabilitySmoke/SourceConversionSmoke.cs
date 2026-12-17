@@ -36,6 +36,8 @@ partial class Program
         await Wait(() => vm.IsSourceConversionVisible); await ImGuiDiagnostics.FramesAsync(window, 4);
         Check(vm.SourceConversionConverterId == BlenderSourceConverter.ConverterId && vm.SourceConversionOptions["allowLossy"] == "false",
             "The local-derivative dialog selects Blender and does not silently consent to lossy conversion");
+        if (Environment.GetEnvironmentVariable("CYENGINEHUB_QA_BLENDER") is { Length: > 0 } blender)
+            vm.SourceConversionOptions["blenderExecutable"] = Path.GetFullPath(blender);
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "source-conversion-options.png"));
         await ImGuiDiagnostics.ClickAsync(window, "source-conversion/run");
         await Wait(() => !vm.IsSourceConversionBusy && local.Assets.Count == 2 && !vm.IsSourceConversionVisible);

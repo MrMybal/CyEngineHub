@@ -142,6 +142,7 @@ public sealed class CryEngineFabAssetImportService : ICryEngineFabAssetImportSer
             throw Failure("Le staging d’annulation existe déjà.", "RollbackCryEngineImport", rollbackStaging);
         }
 
+        ValidateBackup(receipt, "RollbackCryEngineImport", cancellationToken);
         var importedMoved = false;
         var backupRestored = false;
         try
@@ -205,6 +206,23 @@ public sealed class CryEngineFabAssetImportService : ICryEngineFabAssetImportSer
         return new CryEngineFabAssetImportPlan(id, sourceRoot, displayName, projectRoot, target, inventory.Files, inventory.SkippedFileCount, inventory.TotalBytes, targetExists, existingTreeSha, backup, created, created.Add(PlanLifetime));
     }
 
+    private static void ValidateBackup(CryEngineFabAssetImportReceipt receipt, string operation, CancellationToken cancellationToken)
+    {
+        if (receipt.ReplacedExistingImport)
+        {
+            if (string.IsNullOrWhiteSpace(receipt.BackupDirectory) || !Directory.Exists(receipt.BackupDirectory))
+            {
+                throw Failure("Le backup de l’import CryEngine est introuvable.", operation, receipt.BackupDirectory);
+            }
+            EnsureNoReparsePoint(GetWorkspaceRoot(receipt.TargetProjectRoot), receipt.BackupDirectory);
+            var backupTreeSha = ComputeTreeFingerprint(receipt.BackupDirectory, cancellationToken);
+            if (!string.Equals(backupTreeSha, receipt.BackupTreeSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw Failure("Le backup de l’import CryEngine a été modifié.", operation, receipt.BackupDirectory);
+            }
+        }
+    }
+
     private static CryEngineFabAssetRollbackPlan PrepareRollback(CryEngineFabAssetImportReceipt receipt, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(receipt);
@@ -216,19 +234,7 @@ public sealed class CryEngineFabAssetImportService : ICryEngineFabAssetImportSer
 
         ValidateCryEngineProject(receipt.TargetProjectRoot);
         ValidateImportedTree(receipt, cancellationToken);
-        if (receipt.ReplacedExistingImport)
-        {
-            if (string.IsNullOrWhiteSpace(receipt.BackupDirectory) || !Directory.Exists(receipt.BackupDirectory))
-            {
-                throw Failure("Le backup de l’import CryEngine est introuvable.", "PrepareCryEngineRollback", receipt.BackupDirectory);
-            }
-            EnsureNoReparsePoint(GetWorkspaceRoot(receipt.TargetProjectRoot), receipt.BackupDirectory);
-            var backupTreeSha = ComputeTreeFingerprint(receipt.BackupDirectory, cancellationToken);
-            if (!string.Equals(backupTreeSha, receipt.BackupTreeSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw Failure("Le backup de l’import CryEngine a été modifié.", "PrepareCryEngineRollback", receipt.BackupDirectory);
-            }
-        }
+        ValidateBackup(receipt, "PrepareCryEngineRollback", cancellationToken);
 
         var id = Guid.NewGuid();
         var created = DateTimeOffset.UtcNow;

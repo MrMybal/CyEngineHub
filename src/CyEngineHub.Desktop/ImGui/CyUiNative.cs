@@ -3,7 +3,13 @@ using System.Runtime.InteropServices;
 
 namespace CyEngineHub.Desktop.ImGui;
 
-internal enum CyUiRole { Ground, Panel, Raised, Field, Hover, Active, Line, StrongLine, Grid, StrongGrid, Text, Dim, Faint, Accent, AccentHover, AccentDim, AccentText, Selection, Success, Warning, Error, Info }
+// cyhub_ui_colour indexes CyUI 1.3 paletteFields(), not the layout of Palette.
+// Slots 13..20 are the syntax-highlighting colours, before the accent and status roles.
+internal enum CyUiRole
+{
+    Ground, Panel, Raised, Field, Hover, Active, Line, StrongLine, Grid, StrongGrid, Text, Dim, Faint,
+    Accent = 21, AccentHover, AccentDim, AccentText, Selection, Success, Warning, Error, Info
+}
 internal enum CyUiTone { Neutral, Accent, Success, Warning, Error, Info }
 internal enum CyUiVariant { Secondary, Primary, Ghost, Outline, Danger, Success }
 

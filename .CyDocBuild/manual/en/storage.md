@@ -5,7 +5,7 @@ description: Read partial usage figures, plan quotas and safely clean generated 
 section: Settings and maintenance
 parent: settings
 order: 20
-revision: 3
+revision: 5
 kind: guide
 previous: settings
 next: app-updates
@@ -15,6 +15,10 @@ next: app-updates
 Storage is the dedicated disk-usage workspace. Startup reads its cached snapshot; an explicit analysis visits known engine/project/DDC/Vault paths under time/entry limits, not every drive. Partial measurements and skipped junctions must not be presented as exact totals.
 
 ## Read the figures correctly {#read-the-figures-correctly}
+
+The Hub stores files in an **uncompressed folder** by default. You can open them directly. **ZIP without compression** groups files into one archive. **Fast**, **Balanced**, **High** and **Ultra** enable ZIP compression. Keep the manifest alongside the contents in either format.
+
+The quota includes every file in the package, including its manifest. The Hub reserves `content.zip`, `cyenginehub-package.json` and their `.partial` variants at the kit root. Rename any conflicting file or place it in a subfolder before importing the kit.
 
 Engine/project footprints already include generated subfolders. Do not add DDC or Safe Clean category totals to them as if they were independent usage. Quotas are placement limits, not reserved physical space. The first enabled ordered library with quota and free space is chosen for a new package. Cache, temporary download, final package, decompressed content and rollback data can coexist.
 

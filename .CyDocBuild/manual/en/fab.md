@@ -5,7 +5,7 @@ description: Connect Epic/Fab, choose the correct variant and check asset update
 section: Assets and libraries
 parent: library
 order: 9
-revision: 3
+revision: 4
 kind: guide
 previous: library
 next: downloads
@@ -23,6 +23,8 @@ If the runtime is absent or SSO rejects embedded browsing, expand manual mode, o
 Passwords are not saved by the hub. Its direct session uses Windows secure storage; browser profiles are separate from your personal browser. No account checks, TLS warnings or vendor restrictions are bypassed. Reconnect when the provider expires/refuses the session.
 
 ## Download the intended variant {#download-the-intended-variant}
+
+Before confirming **Supprimer toutes** (Delete all), review the number of copies and their paths. Switching products or refreshing the version list closes the confirmation. A missing or mismatched manifest in an existing folder blocks the entire batch.
 
 Refresh My Library, open a product, and inspect versions and platforms. Choose the exact Windows/source variant needed by the target, not an unrelated Mac variant with the same name. Native local reuse depends on matching asset/artifact identity and usable files, not just the title. If the expected local version is absent, inspect its recorded path and variant before allowing another transfer.
 

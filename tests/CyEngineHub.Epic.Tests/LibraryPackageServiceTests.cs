@@ -12,6 +12,55 @@ public sealed class LibraryPackageServiceTests
         public void Report(DirectFabDownloadProgress value) => report(value);
     }
 
+    [Theory]
+    [InlineData("content.zip")]
+    [InlineData("Content.ZIP.partial")]
+    [InlineData(LibraryPackageService.ManifestFileName)]
+    public async Task KitWithReservedRootNameIsRejectedBeforePublication(string reserved)
+    {
+        var root = Directory.CreateTempSubdirectory("CyHub-reserved-").FullName;
+        try
+        {
+            var kit = Directory.CreateDirectory(Path.Combine(root, "Kit")).FullName;
+            var library = Directory.CreateDirectory(Path.Combine(root, "Library")).FullName;
+            var storage = new MarketplaceStorageProfile("fixture", root, root, [new(library)]);
+            var original = Path.Combine(kit, reserved);
+            await File.WriteAllTextAsync(original, "original");
+
+            var error = await Assert.ThrowsAsync<DirectFabException>(() => ConnectorLibraryPackageService.ImportAsync(
+                kit, "fixture", LibraryPackageStorageMode.ZipBalanced, storage, Path.Combine(root, "Stage")));
+
+            Assert.Contains(reserved, error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("original", await File.ReadAllTextAsync(original));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(library));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task PlacementIncludesManifestWhenCheckingQuota()
+    {
+        var root = Directory.CreateTempSubdirectory("CyHub-quota-").FullName;
+        try
+        {
+            var small = Path.Combine(root, "Small");
+            var large = Path.Combine(root, "Large");
+            var file = Path.Combine(root, "Model.obj");
+            await File.WriteAllTextAsync(file, new string('x', 95));
+            var storage = new MarketplaceStorageProfile("fixture", root, root,
+                [new(small, MaximumBytes: 100), new(large, MaximumBytes: 4096)]);
+
+            var placed = await ConnectorLibraryPackageService.ImportAsync(file, "fixture",
+                LibraryPackageStorageMode.Uncompressed, storage, Path.Combine(root, "Stage"));
+
+            Assert.StartsWith(large, placed.DestinationDirectory, StringComparison.OrdinalIgnoreCase);
+            Assert.True(File.Exists(placed.ManifestPath));
+            Assert.Equal(1, placed.FileCount);
+            Assert.Empty(Directory.EnumerateFiles(small, "*", SearchOption.AllDirectories));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task CleanupPreservesAFileEditedSinceTheInventory()
     {

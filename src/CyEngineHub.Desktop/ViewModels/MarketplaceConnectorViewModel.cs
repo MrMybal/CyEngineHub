@@ -14,7 +14,7 @@ public sealed class MarketplaceConnectorViewModel : ObservableObject
     private readonly Func<MarketplaceConnectorSettings, Task> _save;
     private Task _pendingWrite = Task.CompletedTask;
     private int _revision;
-    private string _compression = "ZipFastest";
+    private string _compression;
     public IReadOnlyList<MarketplaceCompressionChoice> CompressionOptions { get; } = MarketplaceCompressionChoice.AllOptions;
     public string Compression
     {
@@ -29,7 +29,7 @@ public sealed class MarketplaceConnectorViewModel : ObservableObject
     public MarketplaceCompressionChoice SelectedCompressionOption
     {
         get => CompressionOptions.FirstOrDefault(option => option.StorageMode == Compression)
-            ?? CompressionOptions.Single(option => option.StorageMode == "ZipFastest");
+            ?? CompressionOptions.Single(option => option.StorageMode == MarketplaceConnectorSettingsStore.DefaultCompression);
         set { if (value is not null) Compression = value.StorageMode; }
     }
     public ObservableCollection<ConnectorLibraryLocationViewModel> LibraryLocations { get; } = [];
@@ -49,7 +49,8 @@ public sealed class MarketplaceConnectorViewModel : ObservableObject
         _isEnabled = enabled;
         _downloadDirectory = downloadDirectory;
         _save = save;
-        _compression = storage?.Compression ?? "ZipFastest";
+        _compression = CompressionOptions.FirstOrDefault(option => option.StorageMode == storage?.Compression)?.StorageMode
+            ?? MarketplaceConnectorSettingsStore.DefaultCompression;
         foreach (var location in storage?.Libraries ?? [new ConnectorLibraryDirectory(System.IO.Path.Combine(downloadDirectory, "Library"))])
             AddLocation(location.Path, location.MaximumBytes, location.Enabled);
         AddLibraryCommand = new RelayCommand(() => { AddLocation("", 0, true); });

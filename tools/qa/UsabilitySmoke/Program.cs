@@ -265,6 +265,9 @@ static partial class Program
             "buildExecutor" when ProjectBuildOnly => new CyEngineHub.Build.Execution.UnrealBuildExecutor(ProjectBuildRunner),
             "appData" => paths, "platformLauncher" => launcher,
             "fabProjectContentImport" => new CyEngineHub.Fab.Import.FabProjectContentImportService(),
+            "unityFabAssetImport" => new CyEngineHub.Fab.Import.UnityFabAssetImportService(),
+            "godotFabAssetImport" => new CyEngineHub.Fab.Import.GodotFabAssetImportService(),
+            "cryEngineFabAssetImport" => new CyEngineHub.Fab.Import.CryEngineFabAssetImportService(),
             "storageSnapshotCache" => new StorageSnapshotCache(store),
             "directFabClient" => new FixtureFab(), "quixelClient" => new FixtureQuixel(), "epicBinaryEngineBackend" => EngineBackend, _ => null,
         }).ToArray());
@@ -320,6 +323,7 @@ static partial class Program
             else if (CyUiOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestCyUiMigration(window, vm); Console.WriteLine("OUTPUT " + Output); }
             else if (EditorBridgeOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEditorBridge(window, vm); Console.WriteLine("OUTPUT " + Output); }
             else if (AssetInstallOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestAssetInstallChoices(window, vm); Console.WriteLine("OUTPUT " + Output); }
+            else if (Environment.GetCommandLineArgs().Contains("--fab-reliability-only")) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabReliability(vm); Console.WriteLine("OUTPUT " + Output); }
             else if (LocalInstallOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestLocalInstallReuse(window, vm); Console.WriteLine("OUTPUT " + Output); }
             else if (FabGalleryOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabGallery(window, vm); Console.WriteLine("OUTPUT " + Output); }
             else if (FabTextOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabText(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
@@ -335,6 +339,7 @@ static partial class Program
             else if (SourceConversionOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestSourceConversionUi(window, vm); Console.WriteLine("OUTPUT " + Output); }
             else if (GroupsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestPackGroups(window, vm); Console.WriteLine("OUTPUT " + Output); }
             else if (ResourceLayoutOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestResourceToolbarLayout(window, vm); Console.WriteLine("OUTPUT " + Output); }
+            else if (Environment.GetCommandLineArgs().Contains("--package-storage-only")) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestPackageStorage(window, vm, store); Console.WriteLine("OUTPUT " + Output); }
             else if (VariantsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestVariantLabels(window, vm); Console.WriteLine("OUTPUT " + Output); }
             else if (ToolsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestTools(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
             else if (ActivityOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineDetailsAndActivity(window, vm); Console.WriteLine("OUTPUT " + Output); }

@@ -5,9 +5,12 @@ namespace CyEngineHub.Desktop.ImGui;
 
 internal sealed unsafe partial class ImGuiWorkspace
 {
+    private UiNode? VisibleFabPanel(UiNode border) =>
+        border.Children.First().Children.FirstOrDefault(node => node.Kind == "Grid" && Visible(node, _root));
+
     private void DrawFabOptionsDialog(UiNode border)
     {
-        var panel = border.Children.First().Children.FirstOrDefault(node => node.Kind == "Grid" && Visible(node, _root));
+        var panel = VisibleFabPanel(border);
         if (panel is null) return;
         var rows = panel.Children.Where(node => !node.Kind.Contains('.', StringComparison.Ordinal)).ToArray();
         var lastRow = rows.Max(node => (int)node.Number("Grid.Row", 0));

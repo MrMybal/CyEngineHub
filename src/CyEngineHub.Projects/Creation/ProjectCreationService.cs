@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using CyEngineHub.Engines;
 
@@ -27,7 +28,8 @@ public sealed record ProjectCreationRequest(
     IReadOnlyList<ProjectPostCreationScriptSelection>? PostCreationScripts = null,
     string? EngineRoot = null,
     IReadOnlyList<ProjectFeaturePack>? FeaturePacks = null,
-    IReadOnlyDictionary<string, string>? IniFileOverrides = null);
+    IReadOnlyDictionary<string, string>? IniFileOverrides = null,
+    bool UseEnginePluginDefaults = false);
 
 public sealed record ProjectCreationResult(
     string ProjectRoot,
@@ -52,6 +54,10 @@ public sealed partial class ProjectCreationService : IProjectCreationService
 {
     private const int MaximumPlugins = 2048;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions UnrealDescriptorOptions = new(JsonOptions)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 
     private readonly IProjectPostCreationScriptRegistry _postCreationScripts;
 
@@ -338,8 +344,9 @@ public sealed partial class ProjectCreationService : IProjectCreationService
             manualPlugins[plugin.Trim()] = true;
         foreach (var plugin in (request.DisabledPlugins ?? []).Where(value => !string.IsNullOrWhiteSpace(value)))
             manualPlugins[plugin.Trim()] = false;
+        var inheritPlugins = request.Preset.Engine == EngineFamily.Unreal && request.UseEnginePluginDefaults;
         if (profile is not null)
-            profile = ProjectConfigurationComposer.Compose(profile, request.FeaturePacks ?? [], manualPlugins);
+            profile = ProjectConfigurationComposer.Compose(profile, request.FeaturePacks ?? [], manualPlugins, inheritPlugins);
         var disabledPlugins = profile?.DisabledPlugins.ToArray() ??
             manualPlugins.Where(pair => !pair.Value).Select(pair => pair.Key).ToArray();
         var plugins = profile?.EnabledPlugins.ToArray() ??
@@ -409,14 +416,17 @@ public sealed partial class ProjectCreationService : IProjectCreationService
                 request.ProjectName,
                 request.Preset.Engine.ToString(),
                 request.EngineAssociation?.Trim() ?? string.Empty,
-                request.Preset.IsCodeProject ? "C++" : "Blueprint",
+                request.Preset.Engine == EngineFamily.Unreal
+                    ? request.Preset.IsCodeProject ? "C++" : "Blueprint"
+                    : request.Preset.Id,
                 request.Preset.Id,
                 profile?.Id ?? string.Empty,
                 plugins,
                 disabledPlugins,
                 request.StarterCollections ?? [],
                 request.StarterAssetIds ?? [],
-                postCreationResults);
+                postCreationResults,
+                UseEnginePluginDefaults: inheritPlugins);
             await WriteAsync(
                     receiptPath,
                     JsonSerializer.Serialize(receipt, JsonOptions),
@@ -456,18 +466,20 @@ public sealed partial class ProjectCreationService : IProjectCreationService
             FileVersion = 3,
             EngineAssociation = request.EngineAssociation?.Trim() ?? string.Empty,
             Category = string.Empty,
-            Description = $"Projet créé par CyEngineHub avec le preset {request.Preset.DisplayName}",
-            DisableEnginePluginsByDefault = profile?.DisableEnginePluginsByDefault ?? false,
+            // The version selector may re-save non-ASCII text as UTF-16. The preset is in the receipt.
+            Description = string.Empty,
+            // Omit both keys entirely when Unreal owns plugin selection, including for minimal profiles.
+            DisableEnginePluginsByDefault = request.UseEnginePluginDefaults ? (bool?)null : profile?.DisableEnginePluginsByDefault ?? false,
             Modules = request.Preset.IsCodeProject
                 ? [new { Name = request.ProjectName, Type = "Runtime", LoadingPhase = "Default" }]
                 : Array.Empty<object>(),
-            Plugins = plugins.Select(plugin => new { Name = plugin, Enabled = true })
+            Plugins = request.UseEnginePluginDefaults ? null : plugins.Select(plugin => new { Name = plugin, Enabled = true })
                 .Concat(disabledPlugins.Select(plugin => new { Name = plugin, Enabled = false }))
                 .ToArray(),
         };
         await WriteAsync(
             marker,
-            JsonSerializer.Serialize(descriptor, JsonOptions),
+            JsonSerializer.Serialize(descriptor, UnrealDescriptorOptions),
             cancellationToken).ConfigureAwait(false);
 
         var config = Directory.CreateDirectory(Path.Combine(root, "Config")).FullName;
@@ -611,7 +623,8 @@ public sealed partial class ProjectCreationService : IProjectCreationService
                         request.Preset.Engine,
                         request.EngineAssociation?.Trim() ?? string.Empty,
                         request.EngineRoot,
-                        selection.Configuration),
+                        selection.Configuration,
+                        UseEnginePluginDefaults: request.Preset.Engine == EngineFamily.Unreal && request.UseEnginePluginDefaults),
                     cancellationToken)
                 .ConfigureAwait(false));
         }

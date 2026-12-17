@@ -57,7 +57,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         Gui.TextDisabled("INSPECTEUR · EXTENSION"); Gui.Separator();
         if (vm.SelectedHubExtension is { } selected)
         {
-            Gui.TextWrapped(selected.Name); Gui.TextColored(ImGuiTheme.Accent, selected.Version + " · " + selected.Origin);
+            Gui.TextWrapped(selected.Name); Gui.TextColored(ImGuiTheme.AccentLabel, selected.Version + " · " + selected.Origin);
             Gui.TextDisabled(selected.Publisher); Gui.TextWrapped(selected.Description);
             Gui.Spacing(); Gui.Separator();
             Gui.TextWrapped("Moteurs : " + selected.Engines); Gui.TextWrapped("Capacités : " + selected.Capabilities);
@@ -78,9 +78,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         foreach (var family in vm.EngineTabs)
         {
             var familySelected = ReferenceEquals(family, vm.SelectedPluginTab);
-            if (familySelected) Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Selected);
-            if (Gui.Button(family.Label)) Set(vm, "{Binding SelectedPluginTab}", family);
-            if (familySelected) Gui.PopStyleColor();
+            if (ToggleButton(family.Label, familySelected)) Set(vm, "{Binding SelectedPluginTab}", family);
             Gui.SameLine();
         }
         Gui.NewLine();
@@ -132,7 +130,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         DrawNode(page.Descendants().Single(node => UiBinding.Path(node["SelectedItem"]) == "SelectedPluginTarget"), vm);
         if (_selectedPlugin is { } selected)
         {
-            Gui.TextWrapped(selected.Name); Gui.TextColored(ImGuiTheme.Accent, selected.VersionLabel);
+            Gui.TextWrapped(selected.Name); Gui.TextColored(ImGuiTheme.AccentLabel, selected.VersionLabel);
             Gui.TextWrapped(selected.Path); Gui.TextWrapped(selected.ModuleSummary); Gui.TextWrapped(selected.PlatformSummary);
             Gui.TextWrapped(selected.DependencySummary); Gui.TextWrapped(selected.IssueSummary);
             ActionButton(selected, "Dossier", "OpenFolderCommand");

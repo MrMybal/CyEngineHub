@@ -1787,7 +1787,7 @@
                             </Grid>
                             <Border IsVisible="{Binding IsDeleteAllFabDownloadsConfirmationVisible}">
                               <Grid ColumnDefinitions="*,Auto,Auto">
-                                <TextBlock Text="Supprimer définitivement toutes les versions téléchargées de ce produit ?" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding FabDeletionSummary}" TextWrapping="Wrap" />
                                 <Button Grid.Column="1" Classes="danger" Content="Confirmer" Command="{Binding ConfirmDeleteAllFabDownloadsCommand}" />
                                 <Button Grid.Column="2" Classes="ghost" Content="Annuler" Command="{Binding CancelDeleteAllFabDownloadsCommand}" />
                               </Grid>
@@ -3282,16 +3282,16 @@
                             <TextBlock Text="{Binding DirectFabStatusSummary}" FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
                           </StackPanel>
                           <StackPanel Grid.Column="1">
-                            <ToggleSwitch IsChecked="{Binding FabMarketplaceEnabled}" />
-                            <ToggleSwitch IsChecked="{Binding AutoRefreshFabOnStartup}" IsEnabled="{Binding FabMarketplaceEnabled}" />
+                            <ToggleSwitch Content="Activer la marketplace" IsChecked="{Binding FabMarketplaceEnabled}" />
+                            <ToggleSwitch Content="Actualiser au démarrage" IsChecked="{Binding AutoRefreshFabOnStartup}" IsEnabled="{Binding FabMarketplaceEnabled}" />
                           </StackPanel>
                         </Grid>
                         <Grid ColumnDefinitions="*,240">
                           <StackPanel>
-                            <TextBlock Text="COMPRESSION DES PACKAGES" FontSize="10" Foreground="#70A8FA" />
-                            <TextBlock Text="Le JSON CyEngineHub reste à côté du ZIP pour une lecture immédiate." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
+                            <TextBlock Text="FORMAT DE STOCKAGE" FontSize="10" Foreground="#70A8FA" />
+                            <TextBlock Text="Dossier par défaut. Le format choisi s’applique aux prochains téléchargements Fab." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
                           </StackPanel>
-                          <ComboBox Grid.Column="1" ItemsSource="{Binding MarketplaceCompressionOptions}" SelectedItem="{Binding SelectedFabCompressionOption}">
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding MarketplaceCompressionOptions}" SelectedItem="{Binding SelectedFabCompressionOption}" DisplayMemberBinding="{Binding DisplayLabel}" ItemToolTipBinding="{Binding Description}" ToolTip.Tip="{Binding SelectedFabCompressionOption.Description}">
                             <ComboBox.ItemTemplate>
                               <DataTemplate>
                                 <StackPanel>
@@ -3305,9 +3305,9 @@
                         <Border Height="1" />
                         <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto">
                           <TextBlock Text="Dossier de cache" FontSize="10" Foreground="#8294A8" />
-                          <TextBox Grid.Column="1" Classes="path" Text="{Binding FabCacheDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Cache Fab" />
-                          <TextBlock Grid.Row="1" Text="Téléchargements temporaires" FontSize="10" Foreground="#8294A8" />
-                          <TextBox Grid.Row="1" Grid.Column="1" Classes="path" Text="{Binding FabDownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Téléchargements Fab" />
+                          <TextBox Grid.Column="1" Classes="path" InlinePath="True" Text="{Binding FabCacheDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Cache Fab" />
+                          <TextBlock Grid.Row="1" Text="Dossier temporaire" FontSize="10" Foreground="#8294A8" />
+                          <TextBox Grid.Row="1" Grid.Column="1" Classes="path" InlinePath="True" Text="{Binding FabDownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Téléchargements Fab" />
                         </Grid>
                         <Border>
                           <StackPanel>
@@ -3340,7 +3340,7 @@
                             </ItemsControl>
                             <Grid ColumnDefinitions="*,150,Auto">
                               <StackPanel>
-                                <TextBlock Text="CACHE DE RECONSTRUCTION VAULT" FontSize="9" Foreground="#70A8FA" />
+                                <TextBlock Text="CACHE VAULT · Gio" TextWrapping="Wrap" FontSize="9" Foreground="#70A8FA" />
                                 <TextBlock Text="{Binding EpicVaultNativeCacheStatus}" FontSize="8" Foreground="#718398" TextWrapping="Wrap" />
                               </StackPanel>
                               <TextBox Grid.Column="1" Text="{Binding FabNativeCacheMaximumGigabytes}" PlaceholderText="Limite Gio · vide = illimité" />
@@ -3351,18 +3351,18 @@
                         <Grid ColumnDefinitions="*,Auto">
                           <StackPanel>
                             <TextBlock Text="BIBLIOTHÈQUES ORDONNÉES" FontSize="10" Foreground="#70A8FA" />
-                            <TextBlock Text="Le premier dossier actif disposant du quota et de l’espace requis est utilisé." FontSize="9" Foreground="#8294A8" />
+                            <TextBlock Text="Premier dossier actif avec assez d’espace. Quota en Gio, 0 pour illimité." TextWrapping="Wrap" FontSize="9" Foreground="#8294A8" />
                           </StackPanel>
                           <Button Grid.Column="1" Classes="ghost" Content="+ Ajouter un dossier" Command="{Binding AddFabLibraryLocationCommand}" />
                         </Grid>
                         <ItemsControl ItemsSource="{Binding FabLibraryLocations}">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <Grid ColumnDefinitions="Auto,34,*,140,Auto,Auto,Auto">
-                                <CheckBox IsChecked="{Binding IsEnabled}" />
+                              <Grid ColumnDefinitions="Auto,34,*,96,Auto,Auto,Auto">
+                                <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Utiliser cette bibliothèque pour les prochains fichiers" />
                                 <TextBlock Grid.Column="1" Text="{Binding PriorityLabel}" Foreground="#70A8FA" />
-                                <TextBox Grid.Column="2" Classes="path" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
-                                <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" />
+                                <TextBox Grid.Column="2" Classes="path" InlinePath="True" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
+                                <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" ToolTip.Tip="Quota en Gio. Laisser vide ou saisir 0 pour ne pas fixer de limite." />
                                 <Button Grid.Column="4" Classes="ghost" Content="↑" Command="{Binding MoveUpCommand}" />
                                 <Button Grid.Column="5" Classes="ghost" Content="↓" Command="{Binding MoveDownCommand}" />
                                 <Button Grid.Column="6" Classes="danger" Content="×" Command="{Binding RemoveCommand}" />
@@ -3381,16 +3381,16 @@
                             <TextBlock Text="{Binding QuixelStatusSummary}" FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
                           </StackPanel>
                           <StackPanel Grid.Column="1">
-                            <ToggleSwitch IsChecked="{Binding QuixelMarketplaceEnabled}" />
-                            <ToggleSwitch IsChecked="{Binding AutoRefreshQuixelOnStartup}" IsEnabled="{Binding QuixelMarketplaceEnabled}" />
+                            <ToggleSwitch Content="Activer la marketplace" IsChecked="{Binding QuixelMarketplaceEnabled}" />
+                            <ToggleSwitch Content="Actualiser au démarrage" IsChecked="{Binding AutoRefreshQuixelOnStartup}" IsEnabled="{Binding QuixelMarketplaceEnabled}" />
                           </StackPanel>
                         </Grid>
                         <Grid ColumnDefinitions="*,240">
                           <StackPanel>
-                            <TextBlock Text="COMPRESSION DES PACKAGES" FontSize="10" Foreground="#70A8FA" />
-                            <TextBlock Text="Réglage appliqué uniquement aux téléchargements Megascans." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
+                            <TextBlock Text="FORMAT DE STOCKAGE" FontSize="10" Foreground="#70A8FA" />
+                            <TextBlock Text="Dossier par défaut. Ce choix concerne les prochains téléchargements Megascans." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
                           </StackPanel>
-                          <ComboBox Grid.Column="1" ItemsSource="{Binding MarketplaceCompressionOptions}" SelectedItem="{Binding SelectedQuixelCompressionOption}">
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding MarketplaceCompressionOptions}" SelectedItem="{Binding SelectedQuixelCompressionOption}" DisplayMemberBinding="{Binding DisplayLabel}" ItemToolTipBinding="{Binding Description}" ToolTip.Tip="{Binding SelectedQuixelCompressionOption.Description}">
                             <ComboBox.ItemTemplate>
                               <DataTemplate>
                                 <StackPanel>
@@ -3404,9 +3404,9 @@
                         <Border Height="1" />
                         <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto">
                           <TextBlock Text="Dossier de cache" FontSize="10" Foreground="#8294A8" />
-                          <TextBox Grid.Column="1" Classes="path" Text="{Binding QuixelCacheDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Cache Megascans" />
-                          <TextBlock Grid.Row="1" Text="Téléchargements temporaires" FontSize="10" Foreground="#8294A8" />
-                          <TextBox Grid.Row="1" Grid.Column="1" Classes="path" Text="{Binding QuixelDownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Téléchargements Megascans" />
+                          <TextBox Grid.Column="1" Classes="path" InlinePath="True" Text="{Binding QuixelCacheDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Cache Megascans" />
+                          <TextBlock Grid.Row="1" Text="Dossier temporaire" FontSize="10" Foreground="#8294A8" />
+                          <TextBox Grid.Row="1" Grid.Column="1" Classes="path" InlinePath="True" Text="{Binding QuixelDownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Téléchargements Megascans" />
                         </Grid>
                         <Border>
                           <StackPanel>
@@ -3442,18 +3442,18 @@
                         <Grid ColumnDefinitions="*,Auto">
                           <StackPanel>
                             <TextBlock Text="BIBLIOTHÈQUES ORDONNÉES" FontSize="10" Foreground="#70A8FA" />
-                            <TextBlock Text="Le premier dossier actif disposant du quota et de l’espace requis est utilisé." FontSize="9" Foreground="#8294A8" />
+                            <TextBlock Text="Premier dossier actif avec assez d’espace. Quota en Gio, 0 pour illimité." TextWrapping="Wrap" FontSize="9" Foreground="#8294A8" />
                           </StackPanel>
                           <Button Grid.Column="1" Classes="ghost" Content="+ Ajouter un dossier" Command="{Binding AddQuixelLibraryLocationCommand}" />
                         </Grid>
                         <ItemsControl ItemsSource="{Binding QuixelLibraryLocations}">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <Grid ColumnDefinitions="Auto,34,*,140,Auto,Auto,Auto">
-                                <CheckBox IsChecked="{Binding IsEnabled}" />
+                              <Grid ColumnDefinitions="Auto,34,*,96,Auto,Auto,Auto">
+                                <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Utiliser cette bibliothèque pour les prochains fichiers" />
                                 <TextBlock Grid.Column="1" Text="{Binding PriorityLabel}" Foreground="#70A8FA" />
-                                <TextBox Grid.Column="2" Classes="path" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
-                                <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" />
+                                <TextBox Grid.Column="2" Classes="path" InlinePath="True" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
+                                <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" ToolTip.Tip="Quota en Gio. Laisser vide ou saisir 0 pour ne pas fixer de limite." />
                                 <Button Grid.Column="4" Classes="ghost" Content="↑" Command="{Binding MoveUpCommand}" />
                                 <Button Grid.Column="5" Classes="ghost" Content="↓" Command="{Binding MoveDownCommand}" />
                                 <Button Grid.Column="6" Classes="danger" Content="×" Command="{Binding RemoveCommand}" />
@@ -3472,16 +3472,16 @@
                             <TextBlock Text="L’option sera appliquée automatiquement dès que le connecteur de catalogue Unity sera actif." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
                           </StackPanel>
                           <StackPanel Grid.Column="1">
-                            <ToggleSwitch IsChecked="{Binding UnityMarketplaceEnabled}" />
-                            <ToggleSwitch IsChecked="{Binding AutoRefreshUnityOnStartup}" IsEnabled="{Binding UnityMarketplaceEnabled}" />
+                            <ToggleSwitch Content="Activer la marketplace" IsChecked="{Binding UnityMarketplaceEnabled}" />
+                            <ToggleSwitch Content="Actualiser au démarrage" IsChecked="{Binding AutoRefreshUnityOnStartup}" IsEnabled="{Binding UnityMarketplaceEnabled}" />
                           </StackPanel>
                         </Grid>
                         <Grid ColumnDefinitions="*,240">
                           <StackPanel>
-                            <TextBlock Text="COMPRESSION DES PACKAGES" FontSize="10" Foreground="#70A8FA" />
-                            <TextBlock Text="Préférence prête pour les futurs téléchargements Unity." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
+                            <TextBlock Text="FORMAT DE STOCKAGE" FontSize="10" Foreground="#70A8FA" />
+                            <TextBlock Text="Dossier par défaut. Préférence pour les futurs téléchargements Unity." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
                           </StackPanel>
-                          <ComboBox Grid.Column="1" ItemsSource="{Binding MarketplaceCompressionOptions}" SelectedItem="{Binding SelectedUnityCompressionOption}">
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding MarketplaceCompressionOptions}" SelectedItem="{Binding SelectedUnityCompressionOption}" DisplayMemberBinding="{Binding DisplayLabel}" ItemToolTipBinding="{Binding Description}" ToolTip.Tip="{Binding SelectedUnityCompressionOption.Description}">
                             <ComboBox.ItemTemplate>
                               <DataTemplate>
                                 <StackPanel>
@@ -3495,25 +3495,25 @@
                         <Border Height="1" />
                         <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto">
                           <TextBlock Text="Dossier de cache" FontSize="10" Foreground="#8294A8" />
-                          <TextBox Grid.Column="1" Classes="path" Text="{Binding UnityCacheDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Cache Unity" />
-                          <TextBlock Grid.Row="1" Text="Téléchargements temporaires" FontSize="10" Foreground="#8294A8" />
-                          <TextBox Grid.Row="1" Grid.Column="1" Classes="path" Text="{Binding UnityDownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Téléchargements Unity" />
+                          <TextBox Grid.Column="1" Classes="path" InlinePath="True" Text="{Binding UnityCacheDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Cache Unity" />
+                          <TextBlock Grid.Row="1" Text="Dossier temporaire" FontSize="10" Foreground="#8294A8" />
+                          <TextBox Grid.Row="1" Grid.Column="1" Classes="path" InlinePath="True" Text="{Binding UnityDownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Téléchargements Unity" />
                         </Grid>
                         <Grid ColumnDefinitions="*,Auto">
                           <StackPanel>
                             <TextBlock Text="BIBLIOTHÈQUES ORDONNÉES" FontSize="10" Foreground="#70A8FA" />
-                            <TextBlock Text="Le premier dossier actif disposant du quota et de l’espace requis est utilisé." FontSize="9" Foreground="#8294A8" />
+                            <TextBlock Text="Premier dossier actif avec assez d’espace. Quota en Gio, 0 pour illimité." TextWrapping="Wrap" FontSize="9" Foreground="#8294A8" />
                           </StackPanel>
                           <Button Grid.Column="1" Classes="ghost" Content="+ Ajouter un dossier" Command="{Binding AddUnityLibraryLocationCommand}" />
                         </Grid>
                         <ItemsControl ItemsSource="{Binding UnityLibraryLocations}">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <Grid ColumnDefinitions="Auto,34,*,140,Auto,Auto,Auto">
-                                <CheckBox IsChecked="{Binding IsEnabled}" />
+                              <Grid ColumnDefinitions="Auto,34,*,96,Auto,Auto,Auto">
+                                <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Utiliser cette bibliothèque pour les prochains fichiers" />
                                 <TextBlock Grid.Column="1" Text="{Binding PriorityLabel}" Foreground="#70A8FA" />
-                                <TextBox Grid.Column="2" Classes="path" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
-                                <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" />
+                                <TextBox Grid.Column="2" Classes="path" InlinePath="True" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
+                                <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" ToolTip.Tip="Quota en Gio. Laisser vide ou saisir 0 pour ne pas fixer de limite." />
                                 <Button Grid.Column="4" Classes="ghost" Content="↑" Command="{Binding MoveUpCommand}" />
                                 <Button Grid.Column="5" Classes="ghost" Content="↓" Command="{Binding MoveDownCommand}" />
                                 <Button Grid.Column="6" Classes="danger" Content="×" Command="{Binding RemoveCommand}" />
@@ -3546,16 +3546,16 @@
                                       <TextBlock Text="{Binding SettingsSubtitle}" FontSize="10" Foreground="#70A8FA" />
                                       <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="9" Foreground="#8294A8" />
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" />
+                                    <ToggleSwitch Grid.Column="1" Content="Activer" IsChecked="{Binding IsEnabled}" />
                                   </Grid>
                                   <TextBlock Text="{Binding InventoryUrl}" TextWrapping="Wrap" FontSize="9" Foreground="#A8C9F2" />
                                   <StackPanel IsVisible="{Binding HasPackageStorage}">
                                     <Grid ColumnDefinitions="*,240">
                                       <StackPanel>
-                                        <TextBlock Text="COMPRESSION DES PACKAGES" FontSize="10" Foreground="#70A8FA" />
-                                        <TextBlock Text="Le manifeste JSON reste à côté du ZIP ou du dossier de contenu pour une lecture immédiate." TextWrapping="Wrap" FontSize="9" Foreground="#8294A8" />
+                                        <TextBlock Text="FORMAT DE STOCKAGE" FontSize="10" Foreground="#70A8FA" />
+                                        <TextBlock Text="Dossier par défaut. Ce choix concerne les prochains imports." TextWrapping="Wrap" FontSize="9" Foreground="#8294A8" />
                                       </StackPanel>
-                                      <ComboBox Grid.Column="1" ItemsSource="{Binding CompressionOptions}" SelectedItem="{Binding SelectedCompressionOption}">
+                                      <ComboBox Grid.Column="1" ItemsSource="{Binding CompressionOptions}" SelectedItem="{Binding SelectedCompressionOption}" DisplayMemberBinding="{Binding DisplayLabel}" ItemToolTipBinding="{Binding Description}" ToolTip.Tip="{Binding SelectedCompressionOption.Description}">
                                         <ComboBox.ItemTemplate><DataTemplate><StackPanel>
                                           <TextBlock Text="{Binding Label}" />
                                           <TextBlock Text="{Binding Description}" FontSize="9" Foreground="#8294A8" />
@@ -3566,24 +3566,24 @@
                                   <Border Height="1" />
                                   <Grid ColumnDefinitions="150,*">
                                     <TextBlock Text="Dossier de téléchargement" FontSize="10" Foreground="#8294A8" />
-                                    <TextBox Grid.Column="1" Classes="path" Text="{Binding DownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Chemin absolu du dossier de téléchargement" />
+                                    <TextBox Grid.Column="1" Classes="path" InlinePath="True" Text="{Binding DownloadDirectory, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Chemin absolu du dossier de téléchargement" />
                                   </Grid>
                                   <TextBlock Text="Les fichiers téléchargés sont conservés. Changer ce chemin ne déplace aucun téléchargement existant." TextWrapping="Wrap" FontSize="9" Foreground="#718398" />
                                   <StackPanel IsVisible="{Binding HasPackageStorage}">
                                     <Grid ColumnDefinitions="*,Auto">
                                       <StackPanel>
                                         <TextBlock Text="BIBLIOTHÈQUES ORDONNÉES" FontSize="10" Foreground="#70A8FA" />
-                                        <TextBlock Text="Le premier dossier actif disposant du quota et de l’espace requis est utilisé." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
+                                        <TextBlock Text="Premier dossier actif avec assez d’espace. Quota en Gio, 0 pour illimité." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
                                       </StackPanel>
                                       <Button Grid.Column="1" Classes="ghost" Content="+ Ajouter un dossier" Command="{Binding AddLibraryCommand}" />
                                     </Grid>
                                     <ItemsControl ItemsSource="{Binding LibraryLocations}">
                                       <ItemsControl.ItemTemplate><DataTemplate>
-                                        <Grid ColumnDefinitions="Auto,34,*,140,Auto,Auto,Auto">
-                                          <CheckBox IsChecked="{Binding IsEnabled}" />
+                                        <Grid ColumnDefinitions="Auto,34,*,96,Auto,Auto,Auto">
+                                          <CheckBox IsChecked="{Binding IsEnabled}" ToolTip.Tip="Utiliser cette bibliothèque pour les prochains fichiers" />
                                           <TextBlock Grid.Column="1" Text="{Binding PriorityLabel}" Foreground="#70A8FA" />
-                                          <TextBox Grid.Column="2" Classes="path" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
-                                          <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" />
+                                          <TextBox Grid.Column="2" Classes="path" InlinePath="True" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Dossier de bibliothèque" />
+                                          <TextBox Grid.Column="3" Text="{Binding MaximumGigabytes, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Quota Gio · illimité" ToolTip.Tip="Quota en Gio. Laisser vide ou saisir 0 pour ne pas fixer de limite." />
                                           <Button Grid.Column="4" Classes="ghost" Content="↑" Command="{Binding MoveUpCommand}" />
                                           <Button Grid.Column="5" Classes="ghost" Content="↓" Command="{Binding MoveDownCommand}" />
                                           <Button Grid.Column="6" Classes="danger" Content="×" Command="{Binding RemoveCommand}" />
@@ -3965,7 +3965,7 @@
                   <Border>
                     <StackPanel>
                       <TextBlock Text="1 · PROJET ET MOTEUR" FontSize="10" Foreground="#70A8FA" />
-                      <Grid Name="ProjectCreationSelectors" ColumnDefinitions="1.05*,1.2*,1.2*">
+                      <Grid Name="ProjectCreationSelectors" ColumnDefinitions="160,240,*">
                         <TextBlock Text="Environnement" />
                         <TextBlock Grid.Column="1" Text="Moteur installé" IsVisible="{Binding IsUnrealProjectCreation}" />
                         <TextBlock Grid.Column="2" Text="Profil de configuration" IsVisible="{Binding IsUnrealProjectCreation}" />
@@ -4000,8 +4000,8 @@
                       </Grid>
                       <Grid IsVisible="{Binding IsUnrealProjectCreation}" ColumnDefinitions="*,Auto,Auto">
                         <StackPanel>
-                          <TextBlock Text="{Binding ProjectCreationPluginCompatibilitySummary}" FontSize="9" Foreground="#8FB9F4" TextWrapping="Wrap" />
-                          <TextBlock Text="Le profil sélectionné initialise les plugins et les fichiers INI du projet." FontSize="8" Foreground="#65788D" />
+                          <CheckBox Content="Utiliser les valeurs par défaut du moteur" IsChecked="{Binding UseEnginePluginDefaults}" ToolTip.Tip="Unreal choisit les plugins actifs.&#10;Décochez cette case pour rétablir vos choix de plugins." />
+                          <TextBlock Text="{Binding ProjectCreationPluginCompatibilitySummary}" FontSize="10" Foreground="#8FB9F4" TextWrapping="Wrap" />
                         </StackPanel>
                         <Button Grid.Column="1" Classes="ghost" Content="Nouveau profil" Command="{Binding NewProjectProfileCommand}" />
                         <Button Grid.Column="2" Classes="ghost" Content="Modifier / Dupliquer" Command="{Binding EditProjectProfileCommand}" />
@@ -4032,8 +4032,8 @@
                     <StackPanel>
                       <TextBlock Text="{Binding ProjectCompositionSummary}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding ProjectPluginPolicySummary}" Foreground="#65CCA9" TextWrapping="Wrap" />
-                      <TextBlock Text="Priorité : profil → packs cochés dans leur ordre → choix manuels. Changer de profil réinitialise les choix manuels ; les packs restent sélectionnés." FontSize="11" Foreground="#8294A8" TextWrapping="Wrap" />
-                      <Button Content="Réinitialiser mes overrides" Classes="ghost" Command="{Binding ResetProjectCompositionCommand}" />
+                      <TextBlock IsVisible="{Binding !UseEnginePluginDefaults}" Text="Priorité : profil → packs cochés dans leur ordre → choix manuels. Changer de profil réinitialise les choix manuels ; les packs restent sélectionnés." FontSize="11" Foreground="#8294A8" TextWrapping="Wrap" />
+                      <Button IsVisible="{Binding !UseEnginePluginDefaults}" Content="Réinitialiser mes overrides" Classes="ghost" Command="{Binding ResetProjectCompositionCommand}" />
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -4044,7 +4044,8 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel>
                     <TextBlock Text="PACKS DE FONCTIONNALITÉS" Foreground="#70A8FA" />
-                    <TextBlock Text="Cochez les packs à ajouter. Le plus bas dans la liste gagne en cas de conflit. Les flèches changent leur ordre." FontSize="11" Foreground="#8294A8" TextWrapping="Wrap" />
+                    <TextBlock IsVisible="{Binding UseEnginePluginDefaults}" Text="Plugins par défaut du moteur · Seuls les réglages INI des packs seront appliqués." Foreground="#77BAFF" TextWrapping="Wrap" />
+                    <TextBlock IsVisible="{Binding !UseEnginePluginDefaults}" Text="Cochez les packs à ajouter. Le plus bas dans la liste gagne en cas de conflit. Les flèches changent leur ordre." FontSize="11" Foreground="#8294A8" TextWrapping="Wrap" />
                   </StackPanel>
                   <Button Grid.Column="1" Classes="accent" Content="+ Nouveau pack" Command="{Binding NewProjectFeaturePackCommand}" />
                 </Grid>
@@ -4071,8 +4072,12 @@
               </Grid>
             </TabItem>
             <TabItem Header="Plugins" IsVisible="{Binding IsUnrealProjectCreation}">
-              <Grid>
-                <Border IsVisible="{Binding IsUnrealProjectCreation}">
+              <Grid RowDefinitions="Auto,*">
+                <StackPanel>
+                  <CheckBox Content="Utiliser les valeurs par défaut du moteur" IsChecked="{Binding UseEnginePluginDefaults}" ToolTip.Tip="Unreal choisit les plugins actifs.&#10;Décochez cette case pour rétablir vos choix de plugins." />
+                  <TextBlock IsVisible="{Binding UseEnginePluginDefaults}" Text="{Binding ProjectPluginPolicySummary}" TextWrapping="Wrap" Foreground="#77BAFF" />
+                </StackPanel>
+                <Border Grid.Row="1" IsVisible="{Binding !UseEnginePluginDefaults}">
                   <Grid RowDefinitions="Auto,Auto,*">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel>
@@ -4214,13 +4219,14 @@
               </ScrollViewer>
             </TabItem>
           </TabControl>
-          <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto">
             <StackPanel>
-              <TextBlock Text="{Binding ProjectCompositionIssues}" FontSize="10" Foreground="#F5B95F" TextWrapping="Wrap" MaxHeight="55" />
+              <TextBlock Text="{Binding ProjectCreationNotice}" FontSize="12" ToolTip.Tip="{Binding CreateProjectToolTip}" Foreground="{Binding ProjectCreationNoticeColor}" TextWrapping="Wrap" MaxHeight="55" />
               <TextBlock Text="Aucun dossier existant n’est écrasé. Seul le nouveau projet est modifié." FontSize="9" Foreground="#8294A8" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="ghost" Content="Annuler" Command="{Binding CloseProjectCreatorCommand}" />
-            <Button Grid.Column="2" Classes="accent" Content="Créer le projet" Command="{Binding CreateProjectCommand}" IsEnabled="{Binding CanCreateProjectConfiguration}" />
+            <Button Grid.Column="1" Classes="ghost" Content="{Binding ProjectCreationActionLabel}" IsVisible="{Binding HasProjectCreationAction}" Command="{Binding RepairProjectCreationCommand}" ToolTip.Tip="{Binding ProjectCreationActionHint}" />
+            <Button Grid.Column="2" Classes="ghost" Content="Annuler" Command="{Binding CloseProjectCreatorCommand}" />
+            <Button Grid.Column="3" Classes="accent" Content="Créer le projet" Command="{Binding CreateProjectCommand}" IsEnabled="{Binding CanCreateProjectConfiguration}" ToolTip.Tip="{Binding CreateProjectToolTip}" />
           </Grid>
         </Grid>
       </Border>
@@ -4519,10 +4525,10 @@
           <Grid IsVisible="{Binding IsFabDownloadOptionsVisible}" RowDefinitions="Auto,*,Auto">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel>
-                <TextBlock Text="VARIANTES À TÉLÉCHARGER" FontSize="20" />
+                <TextBlock Text="{Binding FabDownloadTitle}" TextWrapping="Wrap" FontSize="20" />
                 <Button Content="Estimer la sélection" Classes="ghost" Command="{Binding EstimatePackDownloadsCommand}" />
                 <TextBlock Text="{Binding PackDownloadEstimateSummary}" FontSize="11" Foreground="#A8C9F2" TextWrapping="Wrap" />
-                <TextBlock Text="Sélectionnez les formats RAW, résolutions ou versions Unreal. Le téléchargement reste dans le stockage de la Bibliothèque." FontSize="10" Foreground="#8294A8" TextWrapping="Wrap" />
+                <TextBlock Text="Cochez les variantes à conserver dans la bibliothèque." FontSize="10" Foreground="#8294A8" TextWrapping="Wrap" />
               </StackPanel>
               <Button Grid.Column="1" Classes="history" Content="✕" Command="{Binding CloseFabDownloadOptionsCommand}" ToolTip.Tip="Fermer" />
             </Grid>
@@ -4543,7 +4549,7 @@
               </ScrollViewer>
             </Border>
             <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-              <TextBlock Text="Les variantes sélectionnées seront téléchargées et préparées selon les paramètres de package de la Bibliothèque." FontSize="9" Foreground="#718398" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding FabDownloadStorageSummary}" FontSize="9" Foreground="#718398" TextWrapping="Wrap" />
               <Button Grid.Column="1" Classes="accent" Content="{Binding FabDownloadActionLabel}" Command="{Binding DownloadSelectedFabVersionsCommand}" />
             </Grid>
           </Grid>
@@ -4582,7 +4588,7 @@
                               <TextBlock Text="{Binding Label}" />
                               <TextBlock Text="{Binding ArtifactLabel}" FontSize="9" Foreground="#718398" />
                               <TextBlock Text="{Binding CompatibilityNotice}" FontSize="9" Foreground="#E0A04D" TextWrapping="Wrap" />
-                              <TextBlock Text="{Binding LocalSourceNotice}" FontSize="9" Foreground="#69C9B5" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding LocalSourceNotice}" FontSize="9" Foreground="{Binding LocalSourceForeground}" TextWrapping="Wrap" />
                             </StackPanel>
                           </CheckBox>
                         </DataTemplate>
@@ -4604,6 +4610,7 @@
                   <CheckBox IsChecked="{Binding ShowFabEngineInstallTargets}" Content="Moteurs" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
+                  <Button Classes="ghost" Content="Voir la sélection" IsVisible="{Binding HasHiddenFabInstallTargets}" Command="{Binding RevealFabInstallTargetsCommand}" />
                   <Button Classes="ghost" Content="Actualiser les scripts" Command="{Binding RefreshFabInstallationScriptsCommand}" />
                   <Button Classes="ghost" Content="Dossier des scripts" Command="{Binding OpenFabInstallationScriptsFolderCommand}" />
                 </StackPanel>
@@ -4618,6 +4625,7 @@
                         <CheckBox IsChecked="{Binding IsSelected}" ToolTip.Tip="{Binding Path}" />
                         <StackPanel Grid.Column="1">
                           <TextBlock Text="{Binding Name}" />
+                          <TextBlock IsVisible="{Binding IsSelected}" Text="{Binding Path}" TextWrapping="Wrap" FontSize="9" Foreground="#AFC5DD" />
                           <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding Kind}" FontSize="9" Foreground="#8294A8" />
                             <TextBlock Text="{Binding EngineVersion}" FontSize="9" Foreground="#AFC5DD" />

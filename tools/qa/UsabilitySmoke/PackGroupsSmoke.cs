@@ -42,15 +42,22 @@ static partial class Program
         Check(File.Exists(Path.Combine(vm.Projects[0].Project.RootPath, "Content", "GroupSecond", "Texture.uasset")), "One-click installs both packs, not just the first variant");
         Check(File.Exists(Path.Combine(source, "Mesh.uasset")), "Group installation preserves source package");
         await ImGuiDiagnostics.ClickAsync(window, "pack-groups/close");
-        vm.Projects[0].OpenDetailsCommand.Execute(null); await ImGuiDiagnostics.FramesAsync(window, 3);
         vm.MarketplaceConnectors.Add(new MarketplaceConnectorViewModel(new HubExtensionSnapshot(new HubExtensionManifest
         { Id = "cyenginehub.marketplace-cosmos", DisplayName = "Cosmos", Marketplace = new() { InventoryUrl = "https://example.invalid" } },
             Output, HubExtensionOrigin.BuiltIn, HubExtensionHealth.Ready, null), true, Path.Combine(Output, "cosmos-downloads"),
             _ => Task.CompletedTask, () => Task.CompletedTask, _ => { }, _ => Task.CompletedTask));
+        vm.ShowSettingsCommand.Execute(null);
+        await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/marketplaces");
+        await ImGuiDiagnostics.ClickAsync(window, "settings-subtab/marketplaces/cyenginehub.marketplace-cosmos");
+        vm.SelectedCosmosImportProject = vm.Projects[0];
+        until = DateTime.UtcNow.AddSeconds(5);
+        while (!vm.SaveCosmosProjectSettingsCommand.CanExecute(null) && DateTime.UtcNow < until) await Task.Delay(20);
         await ImGuiDiagnostics.FramesAsync(window, 3);
-        Check(ImGuiDiagnostics.Elements(window).Contains("field/CosmosProjectDestination"), "Cosmos extension contributes its project destination setting");
-        vm.CosmosProjectDestination = "Assets/CosmosFixture"; vm.SaveCosmosProjectSettingsCommand.Execute(null);
-        await Task.Delay(150);
+        Check(ImGuiDiagnostics.Elements(window).Contains("cosmos-import/folder"), "Cosmos extension contributes its project destination setting");
+        vm.CosmosProjectDestination = "Assets/CosmosFixture";
+        await ImGuiDiagnostics.ClickAsync(window, "action/SaveCosmosProjectSettingsCommand");
+        until = DateTime.UtcNow.AddSeconds(5);
+        while (!vm.StatusMessage.Contains("Dossier Cosmos") && DateTime.UtcNow < until) await Task.Delay(20);
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-cosmos-project-settings.png"));
         Check(vm.StatusMessage.Contains("Dossier Cosmos"), "Per-project Cosmos destination saves independently");
     }

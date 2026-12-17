@@ -6,24 +6,28 @@ public static class ProjectConfigurationComposer
     public static ProjectConfigurationProfile Compose(
         ProjectConfigurationProfile profile,
         IEnumerable<ProjectFeaturePack> packs,
-        IReadOnlyDictionary<string, bool>? manualPlugins = null)
+        IReadOnlyDictionary<string, bool>? manualPlugins = null,
+        bool useEnginePluginDefaults = false)
     {
         var plugins = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        ApplyPlugins(profile.EnabledPlugins, profile.DisabledPlugins);
+        if (!useEnginePluginDefaults) ApplyPlugins(profile.EnabledPlugins, profile.DisabledPlugins);
         var settings = profile.EngineSettings.Select(pair => new ProjectIniSetting(
             "DefaultEngine.ini", "/Script/Engine.RendererSettings", pair.Key, pair.Value))
             .Concat(profile.IniSettings).ToList();
         foreach (var pack in packs)
         {
-            ApplyPlugins(pack.EnabledPlugins, pack.DisabledPlugins);
+            if (!useEnginePluginDefaults) ApplyPlugins(pack.EnabledPlugins, pack.DisabledPlugins);
             settings.AddRange(pack.IniSettings);
         }
-        foreach (var pair in manualPlugins ?? new Dictionary<string, bool>())
-            plugins[pair.Key] = pair.Value;
+        if (!useEnginePluginDefaults && manualPlugins is not null)
+        {
+            foreach (var pair in manualPlugins) plugins[pair.Key] = pair.Value;
+        }
         return profile with
         {
             EngineSettings = new Dictionary<string, string>(),
             IniSettings = MergeIniSettings(settings),
+            DisableEnginePluginsByDefault = !useEnginePluginDefaults && profile.DisableEnginePluginsByDefault,
             EnabledPlugins = plugins.Where(pair => pair.Value).Select(pair => pair.Key).ToArray(),
             DisabledPlugins = plugins.Where(pair => !pair.Value).Select(pair => pair.Key).ToArray(),
         };

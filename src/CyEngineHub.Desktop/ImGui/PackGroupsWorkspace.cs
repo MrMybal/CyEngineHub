@@ -50,8 +50,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             if (Gui.InputText("Nom du groupe", ref name, 120)) vm.PackGroups[_packGroupIndex] = group = group with { Name = name };
             Record("pack-groups/name");
             Gui.SameLine();
-            Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Rgb(0x882F43));
-            var removeGroup = Gui.Button("Retirer le groupe"); Gui.PopStyleColor();
+            var removeGroup = CyUiNative.Button("Retirer le groupe", CyUiVariant.Danger);
             if (removeGroup) { vm.PackGroups.RemoveAt(_packGroupIndex); Gui.EndChild(); Gui.EndDisabled(); Gui.TextWrapped("Groupe retiré de la liste de travail. Enregistrez pour conserver ce changement ; fichiers intacts."); Gui.EndPopup(); return; }
             Gui.InputText("Rechercher un pack local", ref _packSearch, 200);
             if (_packSelectionKeys.Count > 0) Gui.Checkbox("Variantes locales de la sélection uniquement", ref _packSelectionOnly);
@@ -81,8 +80,7 @@ internal sealed unsafe partial class ImGuiWorkspace
                 {
                     Gui.TextWrapped(item.Path);
                     var items = group.Items.ToList();
-                    Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Rgb(0x882F43));
-                    var remove = Gui.Button("Retirer le pack"); Gui.PopStyleColor(); Gui.SameLine();
+                    var remove = CyUiNative.Button("Retirer le pack", CyUiVariant.Danger); Gui.SameLine();
                     var up = Gui.Button("Monter"); Gui.SameLine(); var down = Gui.Button("Descendre");
                     if (remove || up && i > 0 || down && i + 1 < items.Count)
                     {
@@ -108,8 +106,7 @@ internal sealed unsafe partial class ImGuiWorkspace
                             if (Gui.IsItemHovered()) Gui.SetTooltip(option.Description); Gui.PopID();
                         }
                         steps[s] = step with { Configuration = config };
-                        Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Rgb(0x882F43));
-                        var drop = Gui.Button("Retirer l’étape"); Gui.PopStyleColor(); Gui.SameLine(); var earlier = Gui.Button("↑"); Gui.SameLine(); var later = Gui.Button("↓");
+                        var drop = CyUiNative.Button("Retirer l’étape", CyUiVariant.Danger); Gui.SameLine(); var earlier = Gui.Button("↑"); Gui.SameLine(); var later = Gui.Button("↓");
                         Gui.Separator(); Gui.PopID();
                         if (drop || earlier && s > 0 || later && s + 1 < steps.Count)
                         { if (drop) steps.RemoveAt(s); else { var other = earlier ? s - 1 : s + 1; (steps[s], steps[other]) = (steps[other], steps[s]); } break; }
@@ -141,9 +138,8 @@ internal sealed unsafe partial class ImGuiWorkspace
                 { for (var i = 0; i < vm.Projects.Count; i++) if (Gui.Selectable(vm.Projects[i].Name + "###project" + i, _packProjectIndex == i)) _packProjectIndex = i; Gui.EndCombo(); }
                 Gui.TextWrapped(project.Path);
                 Gui.BeginDisabled(group.Items.Count == 0 || group.Items.Any(p => p.Steps.Count == 0));
-                Gui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.Rgb(0x246E45));
-                if (Gui.Button("Installer le groupe dans ce projet")) { var plan = group; var target = vm.Projects[_packProjectIndex]; _actions.Enqueue(() => _ = vm.InstallPackGroupAsync(plan, target)); }
-                Record("pack-groups/install"); Gui.PopStyleColor(); Gui.EndDisabled();
+                if (CyUiNative.Button("Installer le groupe dans ce projet", CyUiVariant.Success)) { var plan = group; var target = vm.Projects[_packProjectIndex]; _actions.Enqueue(() => _ = vm.InstallPackGroupAsync(plan, target)); }
+                Record("pack-groups/install"); Gui.EndDisabled();
             }
             else Gui.TextDisabled("Ajoutez un projet Unreal pour installer ce groupe.");
         }

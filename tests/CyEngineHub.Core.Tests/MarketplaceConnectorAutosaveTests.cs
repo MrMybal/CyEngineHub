@@ -16,6 +16,41 @@ public sealed class MarketplaceConnectorAutosaveTests
         true, "initial", _ => Task.CompletedTask, () => Task.CompletedTask, _ => { }, save);
 
     [Fact]
+    public async Task NewConnectorKeepsFolderModeWhenAnUnrelatedFieldChanges()
+    {
+        MarketplaceConnectorSettings? saved = null;
+        var vm = Create(snapshot => { saved = snapshot; return Task.CompletedTask; });
+        Assert.Equal("Uncompressed", vm.SelectedCompressionOption.StorageMode);
+        Assert.Equal("Dossier sans compression", vm.SelectedCompressionOption.DisplayLabel);
+        Assert.Equal("ZIP sans compression", vm.CompressionOptions.Single(item => item.StorageMode == "ZipStore").DisplayLabel);
+        vm.DownloadDirectory = "another";
+        await vm.PendingWrite;
+        Assert.Equal("Uncompressed", saved!.Compression);
+    }
+
+    [Theory]
+    [InlineData(null, "Uncompressed")]
+    [InlineData("{}", "Uncompressed")]
+    [InlineData("{\"Compression\":\"invalid\"}", "Uncompressed")]
+    [InlineData("{\"Compression\":\"ZipFastest\"}", "ZipFastest")]
+    [InlineData("{\"Compression\":\"ZipStore\"}", "ZipStore")]
+    [InlineData("{\"Compression\":\"Uncompressed\"}", "Uncompressed")]
+    public async Task ConnectorStorageUsesFoldersUnlessAnArchiveWasSelected(string? json, string expected)
+    {
+        var store = new MarketplaceConnectorSettingsStore(new ReadOnlySettings(json));
+        var settings = await store.LoadAsync("fixture", Path.GetTempPath());
+        Assert.Equal(expected, settings.Compression);
+    }
+
+    private sealed class ReadOnlySettings(string? json) : ISettingsStore
+    {
+        public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default) =>
+            Task.FromResult(key.EndsWith(".settings.v2", StringComparison.Ordinal) ? json : null);
+        public Task SetAsync(string key, string value, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Loading a preference must not write it.");
+    }
+
+    [Fact]
     public async Task InitializationDoesNotOverwriteSavedSettingsAndEditsKeepOrder()
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

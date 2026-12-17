@@ -41,6 +41,20 @@ public sealed class UprojectDescriptorParserTests : IDisposable
         Assert.Equal(ProjectHealth.Healthy, project.Health);
     }
 
+    [Fact]
+    public async Task ReadsReassociatedUtf16ProjectWithoutRewritingIt()
+    {
+        Directory.CreateDirectory(_testDirectory);
+        var path = Path.Combine(_testDirectory, "Reassociated.uproject");
+        await File.WriteAllTextAsync(path, """{"FileVersion":3,"EngineAssociation":"5.9","Description":"Projet créé · démo"}""",
+            System.Text.Encoding.Unicode);
+        var bytes = await File.ReadAllBytesAsync(path);
+        var project = await new UprojectDescriptorParser().ParseAsync(path);
+        Assert.Equal("5.9", project.EngineAssociation);
+        Assert.Equal("Projet créé · démo", project.Description);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_testDirectory))

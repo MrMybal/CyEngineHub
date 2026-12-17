@@ -148,6 +148,7 @@ public sealed class UnityFabAssetImportService : IUnityFabAssetImportService
 
         var targetMeta = receipt.TargetImportDirectory + ".meta";
         var rollbackMeta = rollbackStaging + ".meta";
+        ValidateBackup(receipt, "RollbackUnityImport", cancellationToken);
         var importedMoved = false;
         var generatedMetaMoved = false;
         var backupRestored = false;
@@ -225,6 +226,23 @@ public sealed class UnityFabAssetImportService : IUnityFabAssetImportService
         return new UnityFabAssetImportPlan(id, sourceRoot, displayName, projectRoot, target, inventory.Files, inventory.SkippedFileCount, inventory.TotalBytes, targetExists, existingTreeSha, backup, created, created.Add(PlanLifetime));
     }
 
+    private static void ValidateBackup(UnityFabAssetImportReceipt receipt, string operation, CancellationToken cancellationToken)
+    {
+        if (receipt.ReplacedExistingImport)
+        {
+            if (string.IsNullOrWhiteSpace(receipt.BackupDirectory) || !Directory.Exists(receipt.BackupDirectory))
+            {
+                throw Failure("Le backup de l’import Unity est introuvable.", operation, receipt.BackupDirectory);
+            }
+            EnsureNoReparsePoint(GetWorkspaceRoot(receipt.TargetProjectRoot), receipt.BackupDirectory);
+            var backupTreeSha = ComputeTreeFingerprint(receipt.BackupDirectory, cancellationToken);
+            if (!string.Equals(backupTreeSha, receipt.BackupTreeSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw Failure("Le backup de l’import Unity a été modifié.", operation, receipt.BackupDirectory);
+            }
+        }
+    }
+
     private static UnityFabAssetRollbackPlan PrepareRollback(UnityFabAssetImportReceipt receipt, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(receipt);
@@ -236,19 +254,7 @@ public sealed class UnityFabAssetImportService : IUnityFabAssetImportService
 
         ValidateUnityProject(receipt.TargetProjectRoot);
         ValidateImportedTree(receipt, cancellationToken);
-        if (receipt.ReplacedExistingImport)
-        {
-            if (string.IsNullOrWhiteSpace(receipt.BackupDirectory) || !Directory.Exists(receipt.BackupDirectory))
-            {
-                throw Failure("Le backup de l’import Unity est introuvable.", "PrepareUnityRollback", receipt.BackupDirectory);
-            }
-            EnsureNoReparsePoint(GetWorkspaceRoot(receipt.TargetProjectRoot), receipt.BackupDirectory);
-            var backupTreeSha = ComputeTreeFingerprint(receipt.BackupDirectory, cancellationToken);
-            if (!string.Equals(backupTreeSha, receipt.BackupTreeSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw Failure("Le backup de l’import Unity a été modifié.", "PrepareUnityRollback", receipt.BackupDirectory);
-            }
-        }
+        ValidateBackup(receipt, "PrepareUnityRollback", cancellationToken);
 
         var targetMeta = receipt.TargetImportDirectory + ".meta";
         string? generatedMetaSha = null;

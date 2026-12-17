@@ -47,6 +47,31 @@ static partial class Program
         await ImGuiDiagnostics.FramesAsync(window, 4);
         Check(vm.FabInstallVersions.Count == 2 && ImGuiDiagnostics.Elements(window).Contains("variant-label/manual-ue57"), "Variants are displayed before a target is selected");
         var target = vm.FabInstallTargets.Single();
+        Check(target.SelectedInstallationScript?.Id == UnrealVersionBridgeInstallationScript.ScriptId,
+            "The selected 5.7 pack needs conversion for the 5.5 project");
+        var newer = vm.FabInstallVersions.Single(item => item.Version.ArtifactId == "manual-ue57");
+        var older = vm.FabInstallVersions.Single(item => item.Version.ArtifactId == "manual-ue54");
+        newer.IsSelected = false;
+        older.IsSelected = true;
+        Check(target.SelectedInstallationScript?.Id == UnrealContentPackInstallationScript.ScriptId && !target.IsCompatible,
+            "An older asset can be imported directly without claiming exact supplier support");
+        var matching = new FabInstallVersionOptionViewModel(new("exact", [], ["UE_5.5.3"], ["Windows"]), true);
+        vm.FabInstallVersions.Add(matching);
+        older.IsSelected = false;
+        Check(target.IsCompatible && target.SelectedInstallationScript?.Id == UnrealContentPackInstallationScript.ScriptId,
+            "Matching major and minor select direct pack installation regardless of script sorting");
+        newer.IsSelected = true;
+        FabInstallTargetOptionViewModel Planned(FabInstallVersionOptionViewModel item) =>
+            (FabInstallTargetOptionViewModel)typeof(MainWindowViewModel).GetMethod("SnapshotFabInstallTarget", Private)!
+                .Invoke(vm, [target, item.Version])!;
+        Check(Planned(matching).SelectedInstallationScript?.Id == UnrealContentPackInstallationScript.ScriptId &&
+              Planned(newer).SelectedInstallationScript?.Id == UnrealVersionBridgeInstallationScript.ScriptId,
+            "Mixed selection imports the compatible variant directly and converts only the newer one");
+        newer.IsSelected = false;
+        vm.FabInstallVersions.Remove(matching);
+        newer.IsSelected = true;
+        Check(target.SelectedInstallationScript?.Id == UnrealVersionBridgeInstallationScript.ScriptId,
+            "Changing selected variants recomputes the recommendation");
         target.IsSelected = true;
         target.SelectedInstallationScript = target.AvailableInstallationScripts.Single(script => script.Id == UnrealContentPackInstallationScript.ScriptId);
         await ImGuiDiagnostics.FramesAsync(window, 4);
@@ -58,6 +83,12 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "variant-label/manual-ue54");
         Check(vm.FabInstallVersions.Single(option => option.Version.ArtifactId == "manual-ue54").IsSelected, "A non-matching variant remains clickable");
         selectedBefore.IsSelected = false;
+        selectedBefore.IsSelected = true;
+        older.IsSelected = false;
+        Check(target.SelectedInstallationScript?.Id == UnrealContentPackInstallationScript.ScriptId,
+            "Changing the variant does not override the installation method chosen in the dialog");
+        selectedBefore.IsSelected = false;
+        older.IsSelected = true;
         target.IsSelected = false; target.IsSelected = true;
         target.SelectedInstallationScript = target.AvailableInstallationScripts.Single(script => script.Id == UnrealVersionBridgeInstallationScript.ScriptId);
         target.SelectedInstallationScript = target.AvailableInstallationScripts.Single(script => script.Id == UnrealContentPackInstallationScript.ScriptId);
