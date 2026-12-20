@@ -1,38 +1,35 @@
+using CyEngineHub.Desktop;
 using System.Text.Json;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Themes.Fluent;
-using Avalonia.Threading;
 using CyEngineHub.Desktop.Documentation;
 using CyEngineHub.Desktop.Views;
 using Microsoft.Web.WebView2.Core;
 
-internal sealed class SmokeApp : Application
+internal sealed class ReaderWindow : BrowserWindow
 {
-    public override void Initialize() => Styles.Add(new FluentTheme());
-    public override void OnFrameworkInitializationCompleted()
-    {
-        base.OnFrameworkInitializationCompleted();
-        if(ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            var window=new Window {Title="CyDoc offline QA",Width=1280,Height=850,ShowActivated=false,ShowInTaskbar=false,Position=new(-3000,-3000)};
-            desktop.MainWindow=window;
-            window.Opened+=(_,_)=>Dispatcher.UIThread.Post(async()=>
-            {
-                try { await Program.Run(window); desktop.Shutdown(0); }
-                catch(Exception error) { Console.Error.WriteLine(error); desktop.Shutdown(1); }
-            });
-        }
-    }
+    internal void Attach(DocumentationWebView view) => SetBrowser(view);
 }
+
 internal static class Program
 {
     static readonly string Output=Path.GetFullPath(Path.Combine("artifacts","cydoc-qa-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")));
     static int Checks;
-    [STAThread] static int Main(string[] args) => AppBuilder.Configure<SmokeApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+    [STAThread] static int Main()
+    {
+        using var desktop = new SdlApplication();
+        var window = new ReaderWindow { Title = "CyDoc offline QA", Width = 1280, Height = 850,
+            ShowActivated = false, ShowInTaskbar = false, Position = new(-3000, -3000) };
+        window.Show();
+        UiDispatcher.UIThread.Post(async () =>
+        {
+            try { await Run(window); }
+            catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+            finally { desktop.Shutdown(); }
+        });
+        desktop.Run();
+        return Environment.ExitCode;
+    }
     static void Check(bool value,string message) { if(!value)throw new InvalidOperationException(message);Console.WriteLine("PASS "+message);Checks++; }
-    internal static async Task Run(Window window)
+    internal static async Task Run(ReaderWindow window)
     {
         Directory.CreateDirectory(Output);
         var root=Path.Combine(AppContext.BaseDirectory,"Documentation");
@@ -40,7 +37,7 @@ internal static class Program
         using var view=new DocumentationWebView(location,location.CreateUri("welcome"),Path.Combine(Output,"Profile"));
         var ready=new TaskCompletionSource();
         view.Ready+=(_,_)=>ready.TrySetResult(); view.Failed+=(_,message)=>ready.TrySetException(new InvalidOperationException(message));
-        window.Content=view;
+        window.Attach(view);
         await ready.Task.WaitAsync(TimeSpan.FromSeconds(40));
         var web=view.Browser!;
         async Task<string> Js(string script)=>await web.ExecuteScriptAsync(script);
@@ -99,7 +96,7 @@ internal static class Program
         Check(await Js("!!document.querySelector('.media-expanded') && !document.fullscreenElement")=="true","Image enlargement stays inside the window");
         await Js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
         Check(await Js("!document.querySelector('.media-expanded')")=="true","Escape dismisses enlargement");
-        await Js("document.querySelector('[data-search]').click(); const q=document.querySelector('.search-form input');q.value='plugin';q.dispatchEvent(new Event('input',{bubbles:true}));");
+        await Js("const q=document.querySelector('[data-header-search]');q.focus();q.value='plugin';q.dispatchEvent(new Event('input',{bubbles:true}));");
         Check(await Js("document.querySelector('dialog.search-dialog').open && document.querySelectorAll('.search-result').length>0")=="true","Local search returns results");
         await Js("document.querySelector('dialog.search-dialog').close()");
         await Key("k","KeyK",75,2);

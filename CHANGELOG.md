@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.0-alpha.51] - 2026-12-20
+<!-- cyinstaller: severity=recommended -->
+
+- Move the desktop application to CyUI and SDL3. Restore the main window by double-clicking its Windows tray icon.
+- Queue changes for multiple Unreal installations, share download slots with marketplace transfers and speed up local patch verification.
+- Recognize Epic installs from matching manifests and check Epic revisions and tracked Git branches at startup.
+- Filter stale storage and toolchain records. Show library usage and quotas per folder.
+- Keep the highest resolution per gallery image, improve thumbnail caching and clarify engine component and cross-compilation screens.
+
 ## [2.0.0-alpha.50] - 2026-12-17
 <!-- cyinstaller: severity=recommended -->
 

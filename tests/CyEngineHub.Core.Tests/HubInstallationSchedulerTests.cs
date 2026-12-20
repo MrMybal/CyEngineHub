@@ -40,6 +40,67 @@ public sealed class HubInstallationSchedulerTests
     }
 
     [Fact]
+    public async Task EngineReleasesSharedTransferSlotBeforeLocalInstallFinishesAndKeepsItsPath()
+    {
+        await using var scheduler = new HubTaskScheduler(disks: new Disks());
+        scheduler.SetDownloadConcurrency(1);
+        var transferred = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var engine = new Job();
+        var path = Path.Combine(Path.GetTempPath(), "CyHubTaskQA", "EngineA");
+        var first = scheduler.Enqueue(new("Epic", "Engine A", [new("engine", path, "A")], async (context, token) =>
+        {
+            engine.Started.SetResult();
+            await transferred.Task.WaitAsync(token);
+            await context.BeginInstallationAsync();
+            await engine.Release.Task.WaitAsync(token);
+        }) { IsDownload = true });
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var fab = new Job();
+        var other = fab.Queue(scheduler, "Fab", "disk1", download: true);
+        await Waiting(scheduler, other, "téléchargements");
+        transferred.SetResult();
+        await fab.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(scheduler.GetSnapshot(first.Id).IsDownload);
+        Assert.False(first.Completion.IsCompleted);
+        var same = new Job();
+        var blocked = same.Queue(scheduler, "EngineA/Plugins", "disk1", download: true);
+        await Waiting(scheduler, blocked, "projet/dossier");
+        fab.Release.SetResult();
+        await other.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(same.Started.Task.IsCompleted);
+        engine.Release.SetResult();
+        await same.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        same.Release.SetResult();
+        Assert.Equal(HubTaskStatus.Completed, (await first.Completion).Status);
+    }
+
+    [Fact]
+    public async Task QueuedInstallationReleasesNetworkSlotAndCanBeCanceledWithoutWriting()
+    {
+        await using var scheduler = new HubTaskScheduler(disks: new Disks());
+        scheduler.SetDownloadConcurrency(1);
+        var a = new Job(); var b = new Job();
+        a.Queue(scheduler, "A", "disk1");
+        b.Queue(scheduler, "B", "disk1");
+        await Task.WhenAll(a.Started.Task, b.Started.Task).WaitAsync(TimeSpan.FromSeconds(5));
+        var wrote = false;
+        var engine = scheduler.Enqueue(new("Epic", "Engine", async (context, _) =>
+        {
+            await context.BeginInstallationAsync();
+            wrote = true;
+        }) { IsDownload = true, Resources = new() { DiskPaths = ["disk1"] } });
+        var pending = await Waiting(scheduler, engine, "disk1");
+        Assert.False(pending.IsDownload);
+        var next = new Job();
+        next.Queue(scheduler, "Megascans", "disk1", download: true);
+        await next.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        engine.Cancel();
+        Assert.Equal(HubTaskStatus.Canceled, (await engine.Completion.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+        Assert.False(wrote);
+        a.Release.SetResult(); b.Release.SetResult(); next.Release.SetResult();
+    }
+
+    [Fact]
     public async Task DifferentProjectsShareTwoSlotsPerDiskAndBlockedHeadDoesNotBlockOtherDisks()
     {
         await using var scheduler = new HubTaskScheduler(disks: new Disks());

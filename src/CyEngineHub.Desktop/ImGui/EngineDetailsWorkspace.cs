@@ -7,6 +7,15 @@ namespace CyEngineHub.Desktop.ImGui;
 
 internal sealed unsafe partial class ImGuiWorkspace
 {
+    private static void DrawGitRevision(EngineCardViewModel card)
+    {
+        var label = card.GitUpdateLabel;
+        Gui.PushStyleColor(ImGuiCol.Text, card.GitUpdateVerified && card.EngineGitStatus!.Status.Behind == 0 ? ImGuiTheme.Success : ImGuiTheme.Warning);
+        Gui.TextUnformatted(Elide(label, Gui.GetContentRegionAvail().X));
+        Gui.PopStyleColor();
+        if (Gui.IsItemHovered()) TextTooltip(label);
+    }
+
     private void DrawEngineGit(MainWindowViewModel vm, EngineCardViewModel card)
     {
         Gui.Spacing(); Gui.Separator(); Gui.TextUnformatted("DÉPÔT GIT DU MOTEUR");
@@ -189,15 +198,8 @@ internal sealed unsafe partial class ImGuiWorkspace
         }
         else
         {
-            if (unreal is not null)
-            {
-                DetailActions((unreal, "Compiler l’éditeur", "BuildEditorCommand", true),
-                    (unreal, "Générer les fichiers de projet", "GenerateProjectFilesCommand", false),
-                    (vm, "Voir les opérations", "ShowActionsCommand", false));
-                ActionButton(vm, "Actualiser les prérequis", "RefreshToolchainsCommand");
-                Gui.TextDisabled("Un outil détecté peut être d’une autre version. Requis indique la version attendue par ce moteur.");
-            }
-            DrawNode(page.Descendants().Single(node => node["Name"] == "EngineCompilationPanel"), vm);
+            if (unreal is not null) DrawCompilation(vm, unreal, page);
+            else DrawNode(page.Descendants().Single(node => node["Name"] == "EngineCompilationPanel"), vm);
             Record("engine-details/compilation");
         }
         Gui.EndChild(); Record("pane/engine-details/content");

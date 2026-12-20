@@ -16,6 +16,9 @@ internal sealed unsafe partial class ImGuiWorkspace
         if (!Gui.BeginPopupModal(title, ImGuiWindowFlags.NoSavedSettings)) return;
         if (!vm.IsSourceConversionVisible) { Gui.CloseCurrentPopup(); Gui.EndPopup(); return; }
         var wasEditing = Gui.IsAnyItemActive();
+        Gui.BeginDisabled(vm.IsSourceConversionBusy);
+        if (PopupClose("source-conversion/close")) { vm.IsSourceConversionVisible = false; Gui.CloseCurrentPopup(); }
+        Gui.EndDisabled();
         Gui.TextWrapped(vm.SourceConversionAsset?.Name ?? "Pack local");
         Gui.TextWrapped("Le convertisseur s’exécute sur une copie. Le dérivé sera ajouté à votre bibliothèque avec son lien d’origine, sans installation dans un projet. Blender doit être installé ; ce n’est pas un bac à sable système.");
         Gui.BeginDisabled(vm.IsSourceConversionBusy);
@@ -66,9 +69,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         }
         Gui.Separator();
         if (Gui.Button("Créer le dérivé local")) _actions.Enqueue(() => _ = vm.ConvertLocalSourceAsync());
-        Record("source-conversion/run"); Gui.SameLine();
-        if (Gui.Button("Fermer")) { vm.IsSourceConversionVisible = false; Gui.CloseCurrentPopup(); }
-        Record("source-conversion/close"); Gui.EndDisabled();
+        Record("source-conversion/run"); Gui.EndDisabled();
         Gui.TextWrapped(vm.SourceConversionStatus);
         if (!wasEditing && !vm.IsSourceConversionBusy && Gui.IsKeyPressed(ImGuiKey.Escape)) { vm.IsSourceConversionVisible = false; Gui.CloseCurrentPopup(); }
         Gui.EndPopup();

@@ -5,10 +5,6 @@ using System.Reflection;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Fonts.Inter;
-using Avalonia.Threading;
 using CyEngineHub.Desktop;
 using CyEngineHub.Desktop.ViewModels;
 using CyEngineHub.Updates;
@@ -26,18 +22,21 @@ internal static class Program
         Directory.CreateDirectory(Output);
         Trace.Listeners.Add(new TextWriterTraceListener(Path.Combine(Output, "process-trace.log")));
         Trace.AutoFlush = true;
-        DispatcherTimer.RunOnce(() => _ = Exercise(), TimeSpan.FromMilliseconds(200));
-        return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
-            .StartWithClassicDesktopLifetime(["--background"]);
+        using var desktop = new SdlApplication();
+        var app = new App();
+        app.Start(desktop, background: true);
+        UiDispatcher.UIThread.Post(() => _ = Exercise(app));
+        desktop.Run();
+        return Environment.ExitCode;
     }
-    private static async Task Exercise()
+    private static async Task Exercise(App app)
     {
         try
         {
             MainWindowViewModel? vm = null;
             for (var i = 0; i < 900; i++)
             {
-                if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime &&
+                if (SdlApplication.Current is { } lifetime &&
                     lifetime.MainWindow?.DataContext is MainWindowViewModel { IsApplicationInitialized: true } model)
                 { vm = model; break; }
                 await Task.Delay(100);
@@ -48,10 +47,10 @@ internal static class Program
             if (!service.IsManaged) throw new InvalidOperationException("Actual app rejected its portable receipt.");
             typeof(CyInstallerUpdateService).GetField("_runner", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(service, new CapturingRunner());
-            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime active && active.MainWindow is { } window)
+            if (SdlApplication.Current?.MainWindow is { } window)
                 window.Closing += (_, e) => File.AppendAllText(Path.Combine(Output, "closing.jsonl"), JsonSerializer.Serialize(new {
-                    reason = e.CloseReason.ToString(), e.Cancel, windowOpen = service.IsUpdateWindowOpen,
-                    cleanup = (typeof(App).GetField("_cleanup", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(Application.Current) as Task)?.Status.ToString()
+                    reason = "WindowCloseRequested", e.Cancel, windowOpen = service.IsUpdateWindowOpen,
+                    cleanup = (typeof(App).GetField("_cleanup", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(app) as Task)?.Status.ToString()
                 }) + "\n");
             File.WriteAllText(Path.Combine(Output, "started.json"), JsonSerializer.Serialize(new {
                 vm.ApplicationVersion, managed = service.IsManaged,
@@ -70,7 +69,8 @@ internal static class Program
         catch (Exception error)
         {
             File.WriteAllText(Path.Combine(Output, "failure.txt"), error.ToString());
-            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime) lifetime.Shutdown(1);
+            Environment.ExitCode = 1;
+            SdlApplication.Current?.Shutdown();
         }
     }
     private sealed class CapturingRunner : ICyInstallerProcessRunner

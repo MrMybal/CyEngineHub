@@ -23,7 +23,7 @@ public static class EngineCatalogValidation
                     // Parent traversal must not resolve a different engine for a stale child path.
                     result.Add(inspected is not null && Path.GetFullPath(inspected.RootPath).Equals(
                         Path.GetFullPath(engine.RootPath), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
-                        ? inspected with { Id = engine.Id, Type = engine.Type }
+                        ? inspected with { Id = engine.Id, Type = inspected.Type == EngineInstallationType.EpicBinary ? inspected.Type : engine.Type }
                         : Unavailable(engine, "Installation incomplète : Build.version ou éditeur absent."));
                 }
                 catch (Exception exception) when (exception is DirectoryNotFoundException or FileNotFoundException)

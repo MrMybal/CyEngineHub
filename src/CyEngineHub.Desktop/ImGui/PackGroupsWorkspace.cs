@@ -31,8 +31,10 @@ internal sealed unsafe partial class ImGuiWorkspace
         if (_openPackGroups) { Gui.OpenPopup("Groupes de packs · Alpha"); _openPackGroups = false; }
         Gui.SetNextWindowSize(new(Math.Min(1100, Gui.GetIO().DisplaySize.X - 50), Math.Min(760, Gui.GetIO().DisplaySize.Y - 50)), ImGuiCond.Appearing);
         if (!Gui.BeginPopupModal("Groupes de packs · Alpha", ImGuiWindowFlags.NoSavedSettings)) return;
-        Gui.TextWrapped("Variantes locales et scripts ordonnés · aucun téléchargement implicite. Arrêt au premier échec ; les installations précédentes sont conservées.");
-        if (Gui.Button("Fermer")) Gui.CloseCurrentPopup(); Record("pack-groups/close"); Gui.SameLine();
+        if (PopupClose("pack-groups/close") || !Gui.GetIO().WantTextInput && Gui.IsKeyPressed(ImGuiKey.Escape)) Gui.CloseCurrentPopup();
+        Gui.PushTextWrapPos(Gui.GetWindowWidth() - 52 * UiScale);
+        Gui.TextUnformatted("Variantes locales et scripts ordonnés · aucun téléchargement implicite. Arrêt au premier échec ; les installations précédentes sont conservées.");
+        Gui.PopTextWrapPos();
         Gui.BeginDisabled(vm.IsPackGroupBusy);
         if (Gui.Button("Nouveau groupe")) { vm.PackGroups.Add(new(Guid.NewGuid().ToString("N"), "Nouveau groupe", [])); _packGroupIndex = vm.PackGroups.Count - 1; }
         Record("pack-groups/new"); Gui.SameLine();

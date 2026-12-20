@@ -21,6 +21,7 @@ public sealed class EpicBinaryManifestTests
         var file = Assert.Single(manifest.Files);
         Assert.Equal("Engine/Build/Build.version", file.RelativePath);
         Assert.Equal(7, file.Size);
+        Assert.Equal(file.Sha1, Assert.Single(manifest.Chunks).Value.Sha1.ToArray());
         Assert.Equal("core", Assert.Single(file.InstallTags));
         Assert.Contains("ChunksV4/", Assert.Single(manifest.Chunks).Value.DownloadUri.AbsolutePath, StringComparison.Ordinal);
     }

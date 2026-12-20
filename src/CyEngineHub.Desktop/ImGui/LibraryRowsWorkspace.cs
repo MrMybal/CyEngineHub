@@ -62,7 +62,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         Gui.EndTable(); Record("library-rows-pane");
     }
     private void LibraryRowName(object item, string name, string id, string command, float height,
-        Avalonia.Media.Imaging.Bitmap? bitmap, bool image, string placeholder)
+        HubImage? bitmap, bool image, string placeholder)
     {
         var position = Gui.GetCursorScreenPos();
         PushRowSelection();
@@ -125,7 +125,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             var stableId = MainWindowViewModel.ResourceIdentity(item);
             LibraryRowName(item, Value(item, "Name"), binding + "/" + stableId,
                 item is QuixelCollectionCardViewModel or ConnectorAssetViewModel ? "OpenCommand" : item is FabLocalContentPackCardViewModel ? "UseForImportCommand" : "UseCommand", height,
-                images ? UiBinding.Read(item, "{Binding Thumbnail}") as Avalonia.Media.Imaging.Bitmap : null, images, "PACK");
+                images ? UiBinding.Read(item, "{Binding Thumbnail}") as HubImage : null, images, "PACK");
             Record("library-local-row/" + Value(item, "Name"));
             Gui.TableNextColumn(); Gui.TextUnformatted(Elide(Category(item) + " · " + (_root as MainWindowViewModel)?.ResourceSizeLabel(item), Gui.GetContentRegionAvail().X)); Gui.PopID();
             VisibleRows[binding] = VisibleRows.GetValueOrDefault(binding) + 1;

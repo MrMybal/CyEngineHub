@@ -1,5 +1,3 @@
-using Avalonia.Controls;
-using Avalonia.Input;
 using CyEngineHub.Desktop.ImGui;
 using CyEngineHub.Desktop.ViewModels;
 using CyEngineHub.Fab.Installation;
@@ -26,6 +24,13 @@ partial class Program
         vm.InterfaceTheme = "Gris";
         await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/marketplaces");
         Check(ImGuiDiagnostics.Elements(window).Contains("field/FabDownloadConnections") && !ImGuiDiagnostics.Elements(window).Contains("field/QuixelDownloadConnections") && !ImGuiDiagnostics.Elements(window).Contains("field/UnityCacheDirectory"), "Fab marketplace panel excludes other marketplaces");
+        var fixture = Path.Combine(Output, "UsageFixture");
+        Directory.CreateDirectory(fixture);
+        await File.WriteAllBytesAsync(Path.Combine(fixture, "pack.zip"), new byte[12345]);
+        vm.FabLibraryLocations[0].Path = fixture;
+        await Task.Delay(900);
+        await ImGuiDiagnostics.FramesAsync(window, 3);
+        Check(ImGuiDiagnostics.Elements(window).Contains("library-used/12345"), "Fab settings measure the current configured folder after a path change");
         vm.FabDownloadConnections = 20;
         var settings = (CyEngineHub.Core.Settings.ISettingsStore)typeof(MainWindowViewModel).GetField("_settings", Private)!.GetValue(vm)!;
         await settings.SetAsync(MainWindowViewModel.QuixelPackageCompressionSetting, "untouched-other-market");
@@ -50,7 +55,7 @@ partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "command/EditManagedProjectProfileCommand");
         Check(vm.IsProjectProfileEditorVisible && ImGuiDiagnostics.Elements(window).Contains("field/ProjectProfileName"), "Profile customization opens the editable profile dialog through a real pointer click");
         await ImGuiDiagnostics.ClickAsync(window, "field/ProjectProfileName");
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control); await ImGuiDiagnostics.TextAsync(window, "Profil QA éditable");
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl); await ImGuiDiagnostics.TextAsync(window, "Profil QA éditable");
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "settings-profile-editor.png"));
         await ImGuiDiagnostics.ClickAsync(window, "command/SaveProjectProfileCommand"); await Task.Delay(200);
         Check(!vm.IsProjectProfileEditorVisible && vm.ProjectCreationConfigurations.Any(p => p.Name == "Profil QA éditable" && !p.IsBuiltIn), "Editing an integrated profile saves a custom copy without changing the template");

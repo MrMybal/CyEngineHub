@@ -20,18 +20,26 @@ name. Before a snapshot is cached, URL user information, query strings and
 fragments are removed so embedded credentials or tokens are not written to the
 CyEngineHub database.
 
-The only network mutation exposed in this milestone is:
+At launch, when the Git service is enabled, CyEngineHub checks available
+source engines whose installation directory is itself a Git repository.
+For a branch with a remote upstream it runs the following once per engine.
+
+    git fetch --no-tags --no-recurse-submodules -- <remote>
+
+The check updates remote-tracking references and compares the local branch
+with its upstream. It leaves local branches and working files unchanged.
+A detached HEAD, missing upstream or failed fetch leaves the remote status
+unverified. The Engines toolbar can repeat this check on demand.
+
+The separate repository fetch action uses the following command.
 
     git fetch --prune --progress <remote>
 
-Fetch updates remote-tracking references. It does not merge, checkout or rewrite
-the working tree. Pull, checkout, merge, rebase, reset and prune are deliberately
-not exposed yet.
-
 ## Large repositories and LFS
 
-There is no background polling. A snapshot starts only when the user requests an
-analysis. Repositories shared by several projects or engines are inspected once.
+The full repository inventory runs on request. The startup engine check does
+not schedule recurring polls. Repositories shared by several projects or engines
+are inspected once during an inventory.
 
 Physical LFS storage enumeration stops after 250,000 objects or five seconds per
 repository. The UI prefixes object count and size with `≥` when a result is

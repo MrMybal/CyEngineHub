@@ -23,6 +23,14 @@ public sealed record EpicBinaryEngineRelease(
     string Version,
     string DisplayName);
 
+/// <summary>Progress sink for clients that schedule transfer and installation separately.</summary>
+public sealed class ScheduledEngineProgress(Action<EpicBinaryEngineDownloadProgress> report, Func<Task> beginInstallation)
+    : IProgress<EpicBinaryEngineDownloadProgress>
+{
+    public void Report(EpicBinaryEngineDownloadProgress value) => report(value);
+    public Task BeginInstallationAsync() => beginInstallation();
+}
+
 public sealed record EpicBinaryEngineDownloadProgress(
     double? Fraction,
     string Message,
@@ -30,6 +38,12 @@ public sealed record EpicBinaryEngineDownloadProgress(
     long? TotalBytes)
 {
     public long CachedBytes { get; init; }
+    public bool IsTransferring { get; init; }
+    public string? Stage { get; init; }
+    public double? StageFraction { get; init; }
+    public double? DisplayFraction => IsTransferring && TotalBytes is > 0
+        ? Math.Clamp((double)DownloadedBytes / TotalBytes.Value, 0, 1)
+        : StageFraction ?? Fraction;
     public EpicEnginePatchPlan? PatchPlan { get; init; }
 }
 
@@ -229,6 +243,9 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend : IEpicBinary
         var (completedBytes, cachedBytes) = await DownloadChunksAsync(manifest.Chunks.Values.ToArray(), chunkCache,
             totalBytes, 0.74, progress, cancellationToken).ConfigureAwait(false);
 
+        if (progress is ScheduledEngineProgress scheduled)
+            await scheduled.BeginInstallationAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         using var decodedChunks = CreateReconstructionCache(chunkCache, manifest);
         long lastProgress = 0;
         for (var index = 0; index < manifest.Files.Count; index++)
@@ -244,9 +261,15 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend : IEpicBinary
                 0.74 + 0.25 * (index + 1d) / manifest.Files.Count,
                 $"Reconstruction · {index + 1:N0}/{manifest.Files.Count:N0} fichier(s)",
                 completedBytes,
-                totalBytes) { CachedBytes = cachedBytes });
+                totalBytes) { CachedBytes = cachedBytes, Stage = "Préparation", StageFraction = (index + 1d) / manifest.Files.Count });
         }
 
+        // Preserve the verified installation identity for registry-only rediscovery
+        // and for subsequent incremental updates, including installs outside the launcher.
+        var receipt = Path.Combine(stagingFiles, ".cyenginehub-install.manifest");
+        RejectUpdateLinks(receipt);
+        await using (var output = new FileStream(receipt, FileMode.Create, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+            await output.WriteAsync(manifestBytes, cancellationToken).ConfigureAwait(false);
         if (Directory.Exists(target))
         {
             if (Directory.EnumerateFileSystemEntries(target).Any())
@@ -307,14 +330,7 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend : IEpicBinary
                 cancellationToken)
             .ConfigureAwait(false);
         var manifest = EpicManifestParser.Parse(manifestBytes, distribution.BaseUri);
-        var selectedFiles = manifest.Files
-            .Where(file => requested.Any(component => MatchesComponent(file, component)))
-            .ToArray();
-        if (selectedFiles.Length == 0)
-        {
-            throw new InvalidOperationException(
-                "Le manifest Epic ne contient aucun fichier correspondant aux composants sélectionnés.");
-        }
+        var selectedFiles = SelectComponentFiles(manifest, requested);
 
         var selectedChunkIds = selectedFiles
             .SelectMany(file => file.Parts)
@@ -336,6 +352,9 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend : IEpicBinary
         var (completedBytes, cachedBytes) = await DownloadChunksAsync(selectedChunks, chunkCache,
             totalBytes, 0.68, progress, cancellationToken).ConfigureAwait(false);
 
+        if (progress is ScheduledEngineProgress scheduled)
+            await scheduled.BeginInstallationAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         using var decodedChunks = CreateReconstructionCache(chunkCache, manifest);
         long lastProgress = 0;
         for (var index = 0; index < selectedFiles.Length; index++)
@@ -350,7 +369,7 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend : IEpicBinary
                 0.68 + 0.24 * (index + 1d) / selectedFiles.Length,
                 $"Préparation · {index + 1:N0}/{selectedFiles.Length:N0} fichier(s)",
                 completedBytes,
-                totalBytes) { CachedBytes = cachedBytes });
+                totalBytes) { CachedBytes = cachedBytes, Stage = "Préparation", StageFraction = (index + 1d) / selectedFiles.Length });
         }
 
         lastProgress = 0;
@@ -378,7 +397,7 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend : IEpicBinary
                 0.92 + 0.08 * (index + 1d) / selectedFiles.Length,
                 $"Installation · {index + 1:N0}/{selectedFiles.Length:N0} fichier(s)",
                 completedBytes,
-                totalBytes) { CachedBytes = cachedBytes });
+                totalBytes) { CachedBytes = cachedBytes, Stage = "Installation", StageFraction = (index + 1d) / selectedFiles.Length });
         }
 
         TryDeleteCompletedStaging(stagingRoot, target);
@@ -684,6 +703,41 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend : IEpicBinary
         element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String
             ? property.GetString()
             : null;
+
+    internal static EpicManifestFile[] SelectComponentFiles(EpicDownloadManifest manifest, string[] requested)
+    {
+        var tagged = manifest.Files.Any(file => file.InstallTags.Count != 0);
+        var selected = new List<EpicManifestFile>();
+        var missing = requested.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in manifest.Files)
+        {
+            var include = false;
+            foreach (var component in requested)
+            {
+                if (tagged ? !file.InstallTags.Any(tag => ComponentTagMatches(tag, component)) : !MatchesComponent(file, component))
+                    continue;
+                missing.Remove(component);
+                include = true;
+            }
+            if (include) selected.Add(file);
+        }
+        if (missing.Count != 0)
+            throw new InvalidOperationException($"Composants indisponibles pour cette version dans le manifeste Epic ({string.Join(", ", missing)}). Retirez-les de la sélection.");
+        return selected.ToArray();
+
+        static bool ComponentTagMatches(string tag, string component) =>
+            tag.Equals(component, StringComparison.OrdinalIgnoreCase) || tag.ToLowerInvariant() switch
+            {
+                "engine_source" => component == "source",
+                "editor_symbols" => component == "symbols",
+                "metahuman_content" => component == "metahuman",
+                "platform_linux" => component == "linux",
+                "platform_android" => component == "android",
+                "platform_ios" => component == "ios",
+                "platform_mac" or "platform_macos" => component == "mac",
+                _ => false
+            };
+    }
 
     private static bool MatchesComponent(EpicManifestFile file, string component)
     {

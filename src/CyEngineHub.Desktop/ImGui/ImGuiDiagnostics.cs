@@ -1,8 +1,8 @@
+using System.Runtime.InteropServices;
+using SDL3;
+using Key = SDL3.SDL.Keycode;
+using KeyModifiers = SDL3.SDL.Keymod;
 using System.Numerics;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.VisualTree;
 using Silk.NET.OpenGLES;
 using SkiaSharp;
 
@@ -11,19 +11,21 @@ namespace CyEngineHub.Desktop.ImGui;
 // Explicit test instrumentation. No network endpoint, background capture or global hooks.
 public static class ImGuiDiagnostics
 {
-    private static ImGuiHost Host(Window window) => window.GetVisualDescendants().OfType<ImGuiHost>().First(host => host.IsEffectivelyVisible);
-    public static bool IsHosted(Window window) => window.GetVisualDescendants().OfType<ImGuiHost>().Any();
-    public static IReadOnlyList<string> Elements(Window window) => window.GetVisualDescendants().OfType<ImGuiHost>()
-        .Where(host => host.IsEffectivelyVisible).SelectMany(host => (host.Surface.Workspace?.Elements ?? host.Surface.NativeElements).Keys).ToArray();
-    public static string BrowserText(Window window) => string.Join('\n', window.GetVisualDescendants().OfType<ImGuiHost>()
-        .SelectMany(host => host.Surface.DrawnBrowserText));
-    public static int VisibleRows(Window window, string binding) => Host(window).Surface.Workspace?.VisibleRows.GetValueOrDefault(binding) ?? 0;
-    public static Vector4 ElementBounds(Window window, string element) => Host(window).Surface.Workspace!.Elements[element];
-    public static float FontSize(Window window) => Host(window).Surface.Workspace?.RenderedFontSize ?? 0;
-    public static int ImageUploads(Window window) => Host(window).Surface.LastImageUploads;
-    public static int TotalImageUploads(Window window) => Host(window).Surface.TotalImageUploads;
-    public static void ScrollListToEnd(Window window, string binding) => Host(window).Surface.Workspace?.ScrollToEnd(binding);
-    public static async Task FramesAsync(Window window, int frames = 2)
+    private static ImGuiHost Host(SdlWindow window) => window.Content;
+    public static bool IsHosted(SdlWindow window) => window.Content is not null;
+    public static IReadOnlyList<string> Elements(SdlWindow window)
+    {
+        var surface = Host(window).Surface;
+        return (surface.Workspace?.Elements ?? surface.NativeElements).Keys.ToArray();
+    }
+    public static string BrowserText(SdlWindow window) => string.Join('\n', Host(window).Surface.DrawnBrowserText);
+    public static int VisibleRows(SdlWindow window, string binding) => Host(window).Surface.Workspace?.VisibleRows.GetValueOrDefault(binding) ?? 0;
+    public static Vector4 ElementBounds(SdlWindow window, string element) => Host(window).Surface.Workspace!.Elements[element];
+    public static float FontSize(SdlWindow window) => Host(window).Surface.Workspace?.RenderedFontSize ?? 0;
+    public static int ImageUploads(SdlWindow window) => Host(window).Surface.LastImageUploads;
+    public static int TotalImageUploads(SdlWindow window) => Host(window).Surface.TotalImageUploads;
+    public static void ScrollListToEnd(SdlWindow window, string binding) => Host(window).Surface.Workspace?.ScrollToEnd(binding);
+    public static async Task FramesAsync(SdlWindow window, int frames = 2)
     {
         var surface = Host(window).Surface;
         var target = surface.Frames + frames;
@@ -36,63 +38,59 @@ public static class ImGuiDiagnostics
         }
         if (surface.RenderFailure is { } failure) throw new InvalidOperationException("ImGui render failed.", failure);
     }
-    public static async Task ClickAsync(Window window, string element, bool leadingEdge = false, int clicks = 1, float horizontal = .5f, float vertical = .5f, bool rightButton = false, KeyModifiers modifiers = KeyModifiers.None)
+    private static void Push(SDL.Event input)
+    {
+        if (!SDL.PushEvent(ref input)) throw new InvalidOperationException(SDL.GetError());
+    }
+
+    public static async Task ClickAsync(SdlWindow window, string element, bool leadingEdge = false, int clicks = 1, float horizontal = .5f, float vertical = .5f, bool rightButton = false, KeyModifiers modifiers = KeyModifiers.None)
     {
         await FramesAsync(window).ConfigureAwait(true);
-        var host = window.GetVisualDescendants().OfType<ImGuiHost>().FirstOrDefault(host => host.IsEffectivelyVisible &&
-            (host.Surface.Workspace?.Elements ?? host.Surface.NativeElements).Keys.Any(key => key == element || key.StartsWith(element + "/", StringComparison.Ordinal)))
-            ?? throw new InvalidOperationException("ImGui element not visible: " + element);
+        var host = Host(window);
         var elements = host.Surface.Workspace?.Elements ?? host.Surface.NativeElements;
         var key = elements.Keys.FirstOrDefault(key => key == element || key.StartsWith(element + "/", StringComparison.Ordinal))
             ?? throw new InvalidOperationException("ImGui element not visible: " + element);
         var rect = elements[key];
-        var position = new Point(leadingEdge ? rect.X + 1 : rect.X + (rect.Z - rect.X) * horizontal, rect.Y + (rect.W - rect.Y) * vertical);
-        if (!ReferenceEquals(host.InputHitTest(position), host))
-            throw new InvalidOperationException("The GPU host does not receive pointer hit tests.");
-        host.Focus();
-        host.Surface.Input(io => { io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.ModCtrl, modifiers.HasFlag(KeyModifiers.Control)); io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.ModShift, modifiers.HasFlag(KeyModifiers.Shift)); });
+        var position = new Vector2(leadingEdge ? rect.X + 1 : rect.X + (rect.Z - rect.X) * horizontal, rect.Y + (rect.W - rect.Y) * vertical);
+        host.Surface.Input(io => { io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.ModCtrl, modifiers.HasFlag(KeyModifiers.Ctrl)); io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.ModShift, modifiers.HasFlag(KeyModifiers.Shift)); });
         // Let hover/overlap ownership settle after a modal or grid reflow, as with a real pointer move.
-        host.Surface.Input(io => io.AddMousePosEvent((float)position.X, (float)position.Y));
+        position *= window.CoordinateScale;
+        Push(new SDL.Event { Motion = new SDL.MouseMotionEvent {
+            Type = SDL.EventType.MouseMotion, WindowID = window.Id, X = position.X, Y = position.Y } });
+        void Button(bool down) => Push(new SDL.Event { Button = new SDL.MouseButtonEvent {
+            Type = down ? SDL.EventType.MouseButtonDown : SDL.EventType.MouseButtonUp, WindowID = window.Id,
+            X = position.X, Y = position.Y, Button = (byte)(rightButton ? 3 : 1), Down = down } });
         await FramesAsync(window, 2).ConfigureAwait(true);
         if (clicks > 1) await Task.Delay(400).ConfigureAwait(true);
         for (var click = 0; click < clicks; click++)
         {
-            host.Surface.Input(io => { io.AddFocusEvent(true); io.AddMousePosEvent((float)position.X, (float)position.Y); io.AddMouseButtonEvent(rightButton ? 1 : 0, true); });
+            Button(true);
             await FramesAsync(window, clicks > 1 ? 1 : 3).ConfigureAwait(true);
-            host.Surface.Input(io => io.AddMouseButtonEvent(rightButton ? 1 : 0, false));
+            Button(false);
             await FramesAsync(window, clicks > 1 ? 1 : 3).ConfigureAwait(true);
         }
         host.Surface.Input(io => { io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.ModCtrl, false); io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.ModShift, false); });
         await FramesAsync(window).ConfigureAwait(true);
     }
-    public static async Task TextAsync(Window window, string text, KeyModifiers modifiers = KeyModifiers.None)
+    public static async Task TextAsync(SdlWindow window, string text, KeyModifiers modifiers = KeyModifiers.None)
     {
-        // Exercise the Avalonia host, including Win32's handled-KeyDown gate,
-        // rather than bypassing it with direct ImGui text injection.
         var host = Host(window);
-        var down = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.A, KeyModifiers = modifiers };
-        host.RaiseEvent(down);
-        if (down.Handled) throw new InvalidOperationException("Printable KeyDown suppresses Windows text input.");
-        host.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
-        host.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.A });
+        host.SendKey(Key.A, modifiers, true);
+        var utf8 = Marshal.StringToCoTaskMemUTF8(text);
+        try { window.Process(new SDL.Event { Text = new SDL.TextInputEvent { Type = SDL.EventType.TextInput, Text = utf8 } }); }
+        finally { Marshal.FreeCoTaskMem(utf8); }
+        host.SendKey(Key.A, KeyModifiers.None, false);
         await FramesAsync(window, 3).ConfigureAwait(true);
     }
-    public static async Task KeyAsync(Window window, Key key, KeyModifiers modifiers = KeyModifiers.None)
+    public static async Task KeyAsync(SdlWindow window, Key key, KeyModifiers modifiers = KeyModifiers.None)
     {
-        var host = Host(window);
-        host.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
+        Push(new SDL.Event { Key = new SDL.KeyboardEvent { WindowID = window.Id, Type = SDL.EventType.KeyDown, Key = key, Down = true, Mod = modifiers } });
         await FramesAsync(window, 2).ConfigureAwait(true);
-        host.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key });
+        Push(new SDL.Event { Key = new SDL.KeyboardEvent { WindowID = window.Id, Type = SDL.EventType.KeyUp, Key = key } });
         await FramesAsync(window, 2).ConfigureAwait(true);
     }
-    public static async Task EscapeAsync(Window window)
-    {
-        Host(window).Surface.Input(io => io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.Escape, true));
-        await FramesAsync(window).ConfigureAwait(true);
-        Host(window).Surface.Input(io => io.AddKeyEvent(Hexa.NET.ImGui.ImGuiKey.Escape, false));
-        await FramesAsync(window).ConfigureAwait(true);
-    }
-    public static async Task PointerGestureAsync(Window window, string element, float wheel = 0, Vector2 drag = default, float horizontal = .5f, float vertical = .5f)
+    public static Task EscapeAsync(SdlWindow window) => KeyAsync(window, Key.Escape);
+    public static async Task PointerGestureAsync(SdlWindow window, string element, float wheel = 0, Vector2 drag = default, float horizontal = .5f, float vertical = .5f)
     {
         var surface = Host(window).Surface;
         var rect = ElementBounds(window, element);
@@ -114,7 +112,7 @@ public static class ImGuiDiagnostics
             await FramesAsync(window, 3).ConfigureAwait(true);
         }
     }
-    public static async Task CaptureAsync(Window window, string path)
+    public static async Task CaptureAsync(SdlWindow window, string path)
     {
         var surface = Host(window).Surface;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

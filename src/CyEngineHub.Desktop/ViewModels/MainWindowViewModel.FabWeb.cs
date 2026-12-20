@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using Avalonia.Threading;
 using CyEngineHub.Fab.Remote;
 
 namespace CyEngineHub.Desktop.ViewModels;
@@ -31,7 +30,7 @@ public sealed partial class MainWindowViewModel
         await RequireMegascansFabConnectorAsync().ConfigureAwait(true);
         var cache = new MarketplaceLibraryCacheStore(FabCacheDirectory);
         var client = new FabWebLibraryClient((path, token) =>
-            Dispatcher.UIThread.InvokeAsync(() => read(path, token)));
+            UiDispatcher.UIThread.InvokeAsync(() => read(path, token)));
         var progress = new Progress<int>(count => StatusMessage = $"Megascans via Fab · {count:N0} fiche(s) acquise(s) reçue(s)…");
         var assets = await client.SynchronizeAsync(progress, cancellation).ConfigureAwait(true);
         cancellation.ThrowIfCancellationRequested();

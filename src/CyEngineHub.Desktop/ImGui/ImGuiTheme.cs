@@ -27,6 +27,7 @@ internal static unsafe class ImGuiTheme
     public static Vector4 Panel => CyUiNative.Colour(CyUiRole.Panel);
     public static Vector4 Input => CyUiNative.Colour(CyUiRole.Field);
     public static Vector4 Success => Label(CyUiRole.Success);
+    public static Vector4 Error => Label(CyUiRole.Error);
     public static Vector4 OfficialRow => Vector4.Lerp(Panel, Success, .18f);
     public static Vector4 Warning => Label(CyUiRole.Warning);
 

@@ -3,7 +3,6 @@
     <OutputType>WinExe</OutputType>
     <CyInstallerDevelopmentBuild Condition="'$(CyInstallerDevelopmentBuild)' == '' And '$(RuntimeIdentifier)' == ''">true</CyInstallerDevelopmentBuild>
     <CyInstallerDevelopmentBuild Condition="'$(CyInstallerDevelopmentBuild)' == ''">false</CyInstallerDevelopmentBuild>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>../../assets/branding/cyenginehub.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -40,9 +39,12 @@
     <!-- The application's CMake target supplies the only native ImGui runtime. -->
     <PackageReference Include="Hexa.NET.ImGui" ExcludeAssets="native" />
     <PackageReference Include="Silk.NET.OpenGLES" />
-    <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Fonts.Inter" />
-    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="SDL3-CS" />
+    <PackageReference Include="SDL3-CS.Windows" />
+    <PackageReference Include="SDL3-CS.Linux" />
+    <PackageReference Include="SDL3-CS.MacOS" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="Microsoft.Web.WebView2" />
   </ItemGroup>
   <ItemGroup><EmbeddedResource Include="ImGui/Layouts/*.xml" /></ItemGroup>
@@ -84,6 +86,7 @@
     <None Include="../../docs/releases/v2.0.0-alpha.48.en.md" Link="docs/releases/v2.0.0-alpha.48.en.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/releases/v2.0.0-alpha.49.md;../../docs/releases/v2.0.0-alpha.49.en.md" Link="docs/releases/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/releases/v2.0.0-alpha.50.md;../../docs/releases/v2.0.0-alpha.50.en.md" Link="docs/releases/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../docs/releases/v2.0.0-alpha.51.md;../../docs/releases/v2.0.0-alpha.51.en.md" Link="docs/releases/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/ai-mcp.md" Link="docs/ai-mcp.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/application-updates.md" Link="docs/application-updates.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/source-converters.md" Link="docs/source-converters.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -100,11 +103,11 @@
           Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <AvaloniaResource
+    <EmbeddedResource LogicalName="CyEngineHub.Logo.png"
         Include="../../assets/branding/cyenginehub-logo.png"
         Link="Assets/Branding/cyenginehub-logo.png" />
   </ItemGroup>
-  <!-- Avalonia hosts Core directly; the SDK's WPF/WinForms adapters are not used. -->
+  <!-- SDL windows host WebView2 Core directly; the SDK's WPF/WinForms adapters are not used. -->
   <Target Name="UseWebView2CoreOnly" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Reference.Filename)' == 'Microsoft.Web.WebView2.WinForms'" />

@@ -37,30 +37,14 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
             throw new InvalidOperationException("La révision Epic ne correspond pas à la branche installée ou serait un downgrade.");
         if (!manifest.Files.Any(file => file.RelativePath.Equals("Engine/Build/Build.version", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Manifest moteur incomplet : Build.version absent.");
+        progress?.Report(new(null, "Identification des composants installés et des fichiers à vérifier…", 0, null)
+            { Stage = "Inventaire" });
         var installedManifest = await ReadInstalledPatchManifestAsync(target, cancellationToken).ConfigureAwait(false);
-        var files = SelectPatchFiles(target, manifest, installedManifest);
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var verified = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var changed = new List<EpicManifestFile>();
+        var files = SelectPatchFiles(target, manifest, installedManifest, cancellationToken);
+        var (changed, verified) = await VerifyPatchFilesAsync(target, files, progress, cancellationToken).ConfigureAwait(false);
         var lastProgress = System.Diagnostics.Stopwatch.GetTimestamp();
-        var inspected = 0;
-        foreach (var file in files)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (file.RelativePath.Equals(".cyenginehub-install.manifest", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Le manifest Epic utilise un chemin réservé au suivi de l’installation.");
-            var destination = GetSafeDestination(target, file.RelativePath);
-            RejectUpdateLinks(destination);
-            if (!paths.Add(destination)) throw new InvalidOperationException("Chemins moteur dupliqués dans le manifest.");
-            if (!await MatchesPatchFileAsync(destination, file, cancellationToken).ConfigureAwait(false)) changed.Add(file);
-            else verified.Add(file.RelativePath);
-            inspected++;
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(lastProgress).TotalMilliseconds >= 250)
-            {
-                progress?.Report(new(.10 * inspected / Math.Max(1, files.Length), $"Vérification locale · {inspected:N0}/{files.Length:N0} fichier(s) · {changed.Count:N0} modifié(s)", 0, null));
-                lastProgress = System.Diagnostics.Stopwatch.GetTimestamp();
-            }
-        }
+        progress?.Report(new(.10, $"Analyse du patch · {changed.Count:N0} fichier(s) à mettre à jour", 0, null)
+            { Stage = "Analyse du patch", StageFraction = 0 });
         var cache = Path.Combine(stage, "chunks");
         var prepared = Path.Combine(stage, "deltas");
         RejectUpdateLinks(cache); RejectUpdateLinks(prepared);
@@ -70,7 +54,9 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
         foreach (var file in changed)
         {
             var path = DeltaPath(prepared, file.RelativePath); RejectUpdateLinks(path);
-            if (TryReuseDelta(path, GetSafeDestination(target, file.RelativePath), file, out var ready))
+            var original = GetSafeDestination(target, file.RelativePath);
+            RejectUpdateLinks(original);
+            if (TryReuseDelta(path, original, file, out var ready))
             { patches[file.RelativePath] = ready!; continue; }
             if (File.Exists(path)) File.Delete(path); // Owned invalid patch only, never an engine file.
             remaining.Add(file);
@@ -79,7 +65,8 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
         var localContent = await EpicPatchLocalContent.CreateAsync(target, manifest, installedManifest, remaining, verified, (index, count) =>
         {
             if (System.Diagnostics.Stopwatch.GetElapsedTime(lastProgress).TotalMilliseconds < 250) return;
-            progress?.Report(new(.10 + .08 * index / Math.Max(1, count), $"Analyse du patch · {index:N0}/{count:N0} bloc(s) · réutilisation des fichiers locaux vérifiés", 0, null));
+            progress?.Report(new(.10 + .08 * index / Math.Max(1, count), $"Analyse du patch · {index:N0}/{count:N0} bloc(s) · réutilisation des fichiers locaux vérifiés", 0, null)
+                { Stage = "Analyse du patch", StageFraction = (double)index / Math.Max(1, count) });
             lastProgress = System.Diagnostics.Stopwatch.GetTimestamp();
         }, cancellationToken).ConfigureAwait(false);
         var network = remaining.SelectMany(file => file.Parts).Select(part => part.ChunkGuid).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -98,7 +85,8 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
         var plan = new EpicEnginePatchPlan(changed.Count, networkBytes, localContent.ReusableBytes,
             EpicEnginePatchPlan.RequiredSpace(checked(growth + metadataBytes), peakCache, existingCache), sizeDelta, cacheLimit)
             { IsDeltaPreparationPending = remaining.Count > 0, PreparedDeltaBytes = preparedBytes, ChangedDataBytes = patches.Values.Sum(patch => patch.NewBytes) };
-        progress?.Report(new(.18, plan.DisplayText, 0, networkBytes) { PatchPlan = plan });
+        progress?.Report(new(.18, plan.DisplayText, 0, networkBytes)
+            { PatchPlan = plan, Stage = "Préparation du patch", StageFraction = remaining.Count == 0 ? 1 : 0 });
         var available = PatchFreeSpace(target);
         if (available < plan.AdditionalSpaceBytes)
             throw new IOException($"Espace insuffisant pour préparer le patch : {EpicEnginePatchPlan.Size(plan.AdditionalSpaceBytes)} supplémentaires requis, {EpicEnginePatchPlan.Size(available)} disponibles. {plan.Summary}");
@@ -123,18 +111,29 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
                 }
                 var completedPatch = patches[file.RelativePath];
                 plan = plan with { PreparedDeltaBytes = checked(plan.PreparedDeltaBytes + completedPatch.DiskBytes), ChangedDataBytes = checked(plan.ChangedDataBytes + completedPatch.NewBytes) };
-                progress?.Report(new(.18 + .70 * (index + 1d) / remaining.Count, $"Préparation du patch · {index + 1}/{remaining.Count} delta(s), sans copie complète des fichiers moteur", content.Downloaded, Math.Max(networkBytes, content.Downloaded)) { PatchPlan = plan });
+                progress?.Report(new(.18 + .70 * (index + 1d) / remaining.Count, $"Préparation du patch · {index + 1}/{remaining.Count} delta(s), sans copie complète des fichiers moteur", content.Downloaded, Math.Max(networkBytes, content.Downloaded))
+                    { PatchPlan = plan, Stage = "Préparation du patch", StageFraction = (index + 1d) / remaining.Count });
 
-                Task<EpicFileDelta.Info> Prepare() => EpicFileDelta.CreateAsync(GetSafeDestination(target, file.RelativePath), file, destination, decoded, count =>
+                Task<EpicFileDelta.Info> Prepare()
                 {
-                    var reserve = EpicEnginePatchPlan.RequiredSpace(checked(growth + metadataBytes + count), peakCache, 0);
-                    if (PatchFreeSpace(target) < reserve) throw new IOException($"Espace insuffisant pour les prochaines plages du patch : {EpicEnginePatchPlan.Size(reserve)} requis à cette étape. Aucun fichier moteur n’a été remplacé.");
-                }, cancellationToken);
+                    var original = GetSafeDestination(target, file.RelativePath);
+                    RejectUpdateLinks(original);
+                    return EpicFileDelta.CreateAsync(original, file, destination, decoded, count =>
+                    {
+                        var reserve = EpicEnginePatchPlan.RequiredSpace(checked(growth + metadataBytes + count), peakCache, 0);
+                        if (PatchFreeSpace(target) < reserve) throw new IOException($"Espace insuffisant pour les prochaines plages du patch : {EpicEnginePatchPlan.Size(reserve)} requis à cette étape. Aucun fichier moteur n’a été remplacé.");
+                    }, cancellationToken);
+                }
             }
         }
+        // Patch preparation fetches missing data on demand. Only the commit below is entirely local.
+        if (progress is ScheduledEngineProgress scheduled)
+            await scheduled.BeginInstallationAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         plan = plan with { IsDeltaPreparationPending = false, AdditionalSpaceBytes = EpicEnginePatchPlan.RequiredSpace(
             checked(growth + metadataBytes + patches.Values.Sum(patch => patch.AllocatedBytes) - alreadyPrepared), peakCache, existingCache) };
-        progress?.Report(new(.89, plan.DisplayText, content.Downloaded, Math.Max(networkBytes, content.Downloaded)) { PatchPlan = plan });
+        progress?.Report(new(.89, plan.DisplayText, content.Downloaded, Math.Max(networkBytes, content.Downloaded))
+            { PatchPlan = plan, Stage = "Installation", StageFraction = 0 });
         var snapshot = Path.Combine(stage, "new-manifest"); RejectUpdateLinks(snapshot);
         if (changed.Count > 0)
         {
@@ -183,7 +182,8 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
                 }
                 else EpicFileDelta.Apply(patch, output, cancellationToken, RecordDelta);
                 progress?.Report(new(.90 + .09 * ++installedFiles / changed.Count,
-                    $"Installation · {installedFiles}/{changed.Count} fichier(s)", content.Downloaded, Math.Max(networkBytes, content.Downloaded)) { PatchPlan = plan });
+                    $"Installation · {installedFiles}/{changed.Count} fichier(s)", content.Downloaded, Math.Max(networkBytes, content.Downloaded))
+                    { PatchPlan = plan, Stage = "Installation", StageFraction = (double)installedFiles / changed.Count });
             }
             cancellationToken.ThrowIfCancellationRequested();
             var committed = Path.Combine(stage, "committed");

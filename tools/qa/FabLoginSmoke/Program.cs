@@ -1,13 +1,6 @@
+using CyEngineHub.Desktop;
 using System.Reflection;
 using System.Text;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Avalonia.Media.Imaging;
-using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using CyEngineHub.Core.Tasks;
 using CyEngineHub.Desktop.ViewModels;
 using CyEngineHub.Desktop.Views;
@@ -27,11 +20,6 @@ sealed class PreviewRegistration : IUnrealEngineRegistrationService
     public UnrealEngineRegistration? FindByRoot(string path) => null;
     public UnrealEngineRegistration Register(string path) => throw new NotSupportedException();
     public bool Unregister(string path) => throw new NotSupportedException();
-}
-
-sealed class PreviewApp : Application
-{
-    public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new FluentTheme()); }
 }
 
 sealed class FakeFab : IDirectFabClient
@@ -77,15 +65,15 @@ static class Program
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows/WebView2 smoke test");
         Directory.CreateDirectory(Output);
-        AppBuilder.Configure<PreviewApp>().UsePlatformDetect().SetupWithoutStarting();
+        using var desktop = new SdlApplication();
         using var stop = new CancellationTokenSource();
-        Dispatcher.UIThread.Post(async () =>
+        UiDispatcher.UIThread.Post(async () =>
         {
             try { await Run(); }
             catch (Exception ex) { Console.WriteLine(ex); Environment.ExitCode = 1; }
             finally { stop.Cancel(); }
         });
-        Dispatcher.UIThread.MainLoop(stop.Token);
+        desktop.Run(stop.Token);
     }
 
     static async Task Run()
@@ -193,7 +181,7 @@ static class Program
         Console.WriteLine("OUTPUT " + Output);
     }
 
-    static async Task BrowserSmoke(Window owner, Uri authorizationUri, bool cancel)
+    static async Task BrowserSmoke(SdlWindow owner, Uri authorizationUri, bool cancel)
     {
         var request = new FabWebAuthorizationRequestEventArgs(authorizationUri, Path.Combine(Output, cancel ? "cancel-webview" : "success-webview"));
         var window = new FabAuthorizationWindow(request) { ShowInTaskbar = false, ShowActivated = false };
@@ -228,11 +216,11 @@ static class Program
                     if (!args.IsSuccess) return;
                     reachedPage.TrySetResult();
                     if (!cancel && web.Source.Contains("/id/login", StringComparison.Ordinal))
-                        Dispatcher.UIThread.Post(() => web.Navigate(FakeFab.Callback.AbsoluteUri));
+                        UiDispatcher.UIThread.Post(() => web.Navigate(FakeFab.Callback.AbsoluteUri));
                 };
             };
         };
-        var resultTask = window.ShowDialog<FabWebAuthorizationResult?>(owner);
+        var resultTask = window.ShowDialogAsync(owner);
         try
         {
             await reachedPage.Task.WaitAsync(TimeSpan.FromSeconds(25));
@@ -245,14 +233,7 @@ static class Program
                 Check(controller.Bounds.Width < 800 && controller.Bounds.Height > 100, "Native browser follows window resize");
                 // Simulate an unavailable runtime/browser, then use the actual manual button.
                 typeof(FabAuthorizationWindow).GetMethod("ShowFailure", Private)!.Invoke(window, ["Fixture: navigateur indisponible"]);
-                if (ImGuiDiagnostics.IsHosted(window))
-                    await ImGuiDiagnostics.ClickAsync(window, "native/Mode manuel");
-                else
-                {
-                    var manualButton = window.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Mode manuel"));
-                    Check(manualButton.IsEffectivelyEnabled, "Manual button stays available after browser failure");
-                    manualButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                }
+                await ImGuiDiagnostics.ClickAsync(window, "native/Mode manuel");
             }
             var result = await resultTask.WaitAsync(TimeSpan.FromSeconds(25));
             Check(cancel ? result?.UseManualMode == true : result?.Code == FakeFab.Code,
@@ -263,20 +244,8 @@ static class Program
         finally { if (window.IsVisible) window.Close(new FabWebAuthorizationResult()); }
     }
 
-    static async Task ScrollToSignIn(Window window)
-    {
-        if (ImGuiDiagnostics.IsHosted(window)) { await ImGuiDiagnostics.FramesAsync(window); return; }
-        await Task.Delay(150);
-        window.GetVisualDescendants().OfType<FabSignInPanel>().Single(panel => panel.IsEffectivelyVisible).BringIntoView();
-        await Task.Delay(150);
-    }
+    static Task ScrollToSignIn(SdlWindow window) => ImGuiDiagnostics.FramesAsync(window);
 
-    static async Task Capture(Window window, string name)
-    {
-        if (ImGuiDiagnostics.IsHosted(window)) { await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, name + ".png")); return; }
-        await Task.Delay(250);
-        using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Width, (int)window.Height));
-        bitmap.Render(window);
-        bitmap.Save(Path.Combine(Output, name + ".png"), PngBitmapEncoderOptions.Default);
-    }
+    static Task Capture(SdlWindow window, string name) =>
+        ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, name + ".png"));
 }

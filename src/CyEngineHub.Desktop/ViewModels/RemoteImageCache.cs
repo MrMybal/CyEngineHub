@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using Avalonia.Media.Imaging;
 
 namespace CyEngineHub.Desktop.ViewModels;
 
@@ -10,6 +9,10 @@ public sealed class RemoteImageCache
 {
     private const long MaximumImageBytes = 16 * 1024 * 1024;
     private static readonly HttpClient SharedHttpClient = CreateHttpClient();
+    // A card, its gallery strip and its preview can request the same file concurrently.
+    // Bound the lock pool and keep disk hits independent of slow HTTP transfers.
+    private static readonly SemaphoreSlim[] FileGates = Enumerable.Range(0, 128).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private static readonly SemaphoreSlim CachedReads = new(4, 4);
     private static readonly SemaphoreSlim SharedDownloadGate = new(4, 4);
     private static readonly ConcurrentDictionary<string, CacheBudget> Budgets = new(
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -27,28 +30,35 @@ public sealed class RemoteImageCache
                                   throw new ArgumentNullException(nameof(cacheDirectoryResolver));
     }
 
-    public Task<Bitmap?> LoadAsync(Uri? uri, CancellationToken cancellationToken = default) =>
+    public Task<HubImage?> LoadAsync(Uri? uri, CancellationToken cancellationToken = default) =>
         Task.Run(() => LoadQueuedAsync(uri, 2048, cancellationToken), cancellationToken);
 
-    public Task<Bitmap?> LoadThumbnailAsync(Uri? uri, CancellationToken cancellationToken = default) =>
+    public Task<HubImage?> LoadThumbnailAsync(Uri? uri, CancellationToken cancellationToken = default) =>
         Task.Run(() => LoadQueuedAsync(uri, 640, cancellationToken), cancellationToken);
 
-    public Task<Bitmap?> LoadGalleryThumbnailAsync(Uri? uri, CancellationToken cancellationToken = default) =>
+    public Task<HubImage?> LoadGalleryThumbnailAsync(Uri? uri, CancellationToken cancellationToken = default) =>
         Task.Run(() => LoadQueuedAsync(uri, 192, cancellationToken), cancellationToken);
 
-    private async Task<Bitmap?> LoadQueuedAsync(Uri? uri, int maximumEdge, CancellationToken cancellationToken)
+    private async Task<HubImage?> LoadQueuedAsync(Uri? uri, int maximumEdge, CancellationToken cancellationToken)
     {
-        if (uri is null || !uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps)
+        if (uri is null || !uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0)
         {
             return null;
         }
 
-        await SharedDownloadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        string cachePath;
+        try { cachePath = GetCachePath(uri); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+        var gate = FileGates[StringComparer.OrdinalIgnoreCase.GetHashCode(cachePath) & (FileGates.Length - 1)];
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var downloading = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var cachePath = GetCachePath(uri);
-            var cached = TryLoadCached(cachePath, maximumEdge);
+            HubImage? cached;
+            await CachedReads.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try { cached = TryLoadCached(cachePath, maximumEdge); }
+            finally { CachedReads.Release(); }
             if (cached is not null)
             {
                 try { File.SetLastWriteTimeUtc(cachePath, DateTime.UtcNow); }
@@ -57,8 +67,10 @@ public sealed class RemoteImageCache
                 return cached;
             }
 
+            await SharedDownloadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            downloading = true;
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.Accept.ParseAdd("image/avif,image/webp,image/png,image/jpeg,image/*");
+            request.Headers.Accept.ParseAdd("image/webp,image/png,image/jpeg,image/gif");
             using var response = await SharedHttpClient.SendAsync(
                     request,
                     HttpCompletionOption.ResponseHeadersRead,
@@ -133,6 +145,7 @@ public sealed class RemoteImageCache
 
             return TryLoad(cachePath, maximumEdge);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }
         catch (Exception exception) when (
             exception is HttpRequestException or IOException or UnauthorizedAccessException)
         {
@@ -140,7 +153,8 @@ public sealed class RemoteImageCache
         }
         finally
         {
-            SharedDownloadGate.Release();
+            if (downloading) SharedDownloadGate.Release();
+            gate.Release();
         }
     }
 
@@ -157,7 +171,7 @@ public sealed class RemoteImageCache
         return client;
     }
 
-    private static Bitmap? TryLoadCached(string path, int maximumEdge)
+    private static HubImage? TryLoadCached(string path, int maximumEdge)
     {
         if (!File.Exists(path))
         {
@@ -166,7 +180,7 @@ public sealed class RemoteImageCache
         return TryLoad(path, maximumEdge);
     }
 
-    private static Bitmap? TryLoad(string path, int maximumEdge)
+    private static HubImage? TryLoad(string path, int maximumEdge)
     {
         try
         {
@@ -177,13 +191,11 @@ public sealed class RemoteImageCache
                 FileShare.Read,
                 81_920,
                 FileOptions.SequentialScan);
-            using var codec = SkiaSharp.SKCodec.Create(path) ?? throw new ArgumentException("Unsupported cached image.");
-            return codec.Info.Width >= codec.Info.Height
-                ? Bitmap.DecodeToWidth(stream, Math.Min(maximumEdge, codec.Info.Width))
-                : Bitmap.DecodeToHeight(stream, Math.Min(maximumEdge, codec.Info.Height));
+            return HubImage.Load(stream, maximumEdge);
         }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or ArgumentException)
+            exception is ArgumentException or InvalidDataException)
         {
             try
             {

@@ -33,8 +33,9 @@ internal sealed unsafe partial class ImGuiWorkspace
     {
         var action = UiBinding.Read(model, "{Binding " + command + "}") as ICommand;
         Gui.PushID(command);
-        Gui.BeginDisabled(action?.CanExecute(null) != true);
-        if (CyUiNative.Button(label, variant ?? ImGuiTheme.ActionVariant(command, primary), new(width, 0)))
+        var enabled = action?.CanExecute(null) == true;
+        Gui.BeginDisabled(!enabled);
+        if (CyUiNative.Button(label, enabled ? variant ?? ImGuiTheme.ActionVariant(command, primary) : CyUiVariant.Secondary, new(width, 0)))
         {
             Execute(model, "{Binding " + command + "}");
         }
@@ -174,7 +175,6 @@ internal sealed unsafe partial class ImGuiWorkspace
         if (vm.IsPluginsVisible) { DrawPlugins(vm, page); return true; }
         if (vm.IsLibraryVisible || vm.IsSettingsVisible) { DrawSection(vm, page, vm.IsSettingsVisible); return true; }
         // The advanced forms use the same ImGui controls and command pipeline.
-        // They are not hidden legacy Avalonia windows.
         return false;
     }
     private static void Metric(string name, string value)
@@ -223,7 +223,11 @@ internal sealed unsafe partial class ImGuiWorkspace
         ActionButton(vm, secondaryLabel, engines ? "CheckOfficialEngineUpdatesCommand" : "ToggleManualProjectAddCommand");
         ToolbarItem(ref actionFirst, actionRight, ButtonWidth("Analyser les tailles"));
         DrawSizeAnalysisMenu(vm, engines ? "engines" : "projects");
-        if (engines) { Gui.TextDisabled(Elide(vm.OfficialEngineUpdateSummary, Gui.GetContentRegionAvail().X)); if (Gui.IsItemHovered()) Gui.SetTooltip(vm.OfficialEngineUpdateSummary); }
+        if (engines)
+        {
+            Gui.TextWrapped(vm.OfficialEngineUpdateSummary + "     |     " + vm.GitEngineUpdateSummary);
+            Record("engine-update-summary");
+        }
         IEnumerable<object> values = engines
             ? vm.VisibleEpicEngineDownloads.Cast<object>().Concat(vm.VisibleEngines).Concat(vm.VisibleLocalEngineInstallations)
             : vm.VisibleProjects.Cast<object>().Concat(vm.VisibleLocalEngineProjects);
@@ -267,7 +271,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         Gui.TableSetupScrollFreeze(0, 1);
         SortableHeaders(id, engines ? ["Moteur", "Version", "Emplacement", "Taille", "État / mise à jour"] : ["Projet", "Version", "Emplacement", "Type", "Taille"]);
         items = SortTableItems(id, items, (item, column) => column switch
-        { 0 => ResourceName(item), 1 => ResourceVersion(item), 2 => Value(item, "Path"), 4 => engines ? Value(item, "OfficialUpdateLabel") : (_root as MainWindowViewModel)?.ResourceSizeBytes(item), _ => engines ? SizeSortValue(Value(item, "EffectiveSizeLabel")) : ResourceType(item) });
+        { 0 => ResourceName(item), 1 => ResourceVersion(item), 2 => Value(item, "Path"), 4 => engines ? item is EngineCardViewModel { IsOfficialEpic: false, HasGitCheck: true } git ? git.GitUpdateLabel : Value(item, "OfficialUpdateLabel") : (_root as MainWindowViewModel)?.ResourceSizeBytes(item), _ => engines ? SizeSortValue(Value(item, "EffectiveSizeLabel")) : ResourceType(item) });
         if (_root is MainWindowViewModel favoriteVm && favoriteVm.FavoritesFirst) items = items.OrderByDescending(favoriteVm.IsResourceFavorite).ToArray();
         if (!engines) SynchronizeItemSelection("projects", items);
         var rowHeight = Math.Max((items.Any(item => item is EngineDownloadCardViewModel) ? 62 : images ? 50 : 30) * UiScale, Gui.GetFrameHeight() + Gui.GetStyle().CellPadding.Y * 2);
@@ -315,7 +319,9 @@ internal sealed unsafe partial class ImGuiWorkspace
             if (engines)
             {
                 Gui.TableNextColumn();
-                Gui.TextColored(item is EngineDownloadCardViewModel || !Flag(item, "IsInstallationAvailable") && item is EngineCardViewModel || Flag(item, "OfficialUpdateAvailable") ? ImGuiTheme.Warning : ImGuiTheme.Muted, Elide(Value(item, "OfficialUpdateLabel"), Gui.GetContentRegionAvail().X));
+                if (item is EngineCardViewModel { IsOfficialEpic: false, HasGitCheck: true, IsInstallationAvailable: true } source)
+                    DrawGitRevision(source);
+                else Gui.TextColored(item is EngineDownloadCardViewModel || !Flag(item, "IsInstallationAvailable") && item is EngineCardViewModel || Flag(item, "OfficialUpdateAvailable") ? ImGuiTheme.Warning : ImGuiTheme.Muted, Elide(Value(item, "OfficialUpdateLabel"), Gui.GetContentRegionAvail().X));
                 if (item is EngineDownloadCardViewModel pending)
                 {
                     if (pending.CanCancel) { ActionButton(pending, pending.IsCancellationRequested ? "Annulation…" : "Annuler", "CancelCommand"); Record("engine-download/cancel/" + pending.TaskId); }
@@ -402,22 +408,25 @@ internal sealed unsafe partial class ImGuiWorkspace
         {
             if (Gui.GetItemRectMax().X + Gui.GetStyle().ItemSpacing.X + Gui.CalcTextSize(options).X <= right) Gui.SameLine();
             Gui.TextDisabled(options);
+            Gui.TextDisabled("Après le transfert, suivez la préparation et l’installation des moteurs dans Actions.");
         }
-        Gui.TextUnformatted($"{items.Length} opération(s) · {(actions ? vm.RunningActions : vm.RunningDownloads)} en cours · {(actions ? vm.QueuedActions : vm.QueuedDownloads)} en attente · la file continue pendant la navigation");
-        if (!Gui.BeginTable("task-table", 5, ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable,
+        Gui.TextUnformatted($"{items.Length} opération(s) · {(actions ? vm.RunningActions : vm.RunningDownloads)} en cours · {(actions ? vm.QueuedActions : vm.QueuedDownloads)} en attente · {(actions ? vm.FailedActions : vm.FailedDownloads)} en échec");
+        if (!Gui.BeginTable("task-table-v2", 5, ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable,
             new System.Numerics.Vector2(0, Math.Max(100, Gui.GetContentRegionAvail().Y - 10)))) return;
         Gui.TableSetupColumn("Opération", ImGuiTableColumnFlags.WidthStretch, 4);
-        Gui.TableSetupColumn("État", ImGuiTableColumnFlags.WidthFixed, 90);
+        Gui.TableSetupColumn("État", ImGuiTableColumnFlags.WidthFixed, 105 * UiScale);
         Gui.TableSetupColumn("Progression", ImGuiTableColumnFlags.WidthStretch, 1);
-        Gui.TableSetupColumn("Durée", ImGuiTableColumnFlags.WidthFixed, 65);
-        Gui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed, 140);
+        Gui.TableSetupColumn("Durée", ImGuiTableColumnFlags.WidthFixed, 78 * UiScale);
+        Gui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed, 168 * UiScale);
         Gui.TableSetupScrollFreeze(0, 1); SortableHeaders("task-table", ["Opération", "État", "Progression", "Durée", "Actions"], 4);
         foreach (var task in SortTableItems("task-table", items,
             (task, column) => column switch { 0 => task.Title, 1 => task.Status, 2 => task.ProgressPercent, _ => (object)task.DurationSeconds }))
         {
             var messages = task.Message.Replace(" · Vitesse :", "\nVitesse :", StringComparison.Ordinal).Split('\n');
+            var resumable = vm.EpicEngineDownloads.FirstOrDefault(item => item.TaskId == task.Id && item.CanRetry);
+            var buttonCount = task.Links.Count + (task.CanCancel || task.RetryCommand is not null || resumable is not null ? 1 : 0);
             var rowHeight = Math.Max((messages.Length + 1) * Gui.GetTextLineHeightWithSpacing(),
-                (task.Links.Count + (task.CanCancel ? 1 : 0)) * (Gui.GetFrameHeight() + Gui.GetStyle().ItemSpacing.Y));
+                buttonCount * (Gui.GetFrameHeight() + Gui.GetStyle().ItemSpacing.Y));
             Gui.PushID(task.Id.ToString()); Gui.TableNextRow(ImGuiTableRowFlags.None, rowHeight); Gui.TableNextColumn();
             var origin = Gui.GetCursorScreenPos();
             var clicked = Gui.Selectable("###task", false, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick | ImGuiSelectableFlags.AllowOverlap, new(0, rowHeight));
@@ -425,17 +434,42 @@ internal sealed unsafe partial class ImGuiWorkspace
             Record("task/" + task.Id);
             Gui.SetCursorScreenPos(origin);
             Gui.TextUnformatted(Elide(task.Title, Gui.GetContentRegionAvail().X));
-            foreach (var line in messages) MutedText(Elide(line, Gui.GetContentRegionAvail().X));
-            if (Gui.IsItemHovered()) TextTooltip(task.Message);
-            Gui.TableNextColumn(); Gui.TextUnformatted(task.Status); Gui.TextDisabled(task.Category);
-            Gui.TableNextColumn(); OperationProgress((float)task.ProgressPercent / 100, new(-1, 5), task.Status, task.IsProgressIndeterminate, task.Id.ToString());
-            MutedText(task.ProgressLabel);
-            Gui.TableNextColumn(); Gui.TextUnformatted(task.Duration);
+            if (task.IsFailed || task.IsQueued || task.IsRunning)
+            {
+                Gui.PushStyleColor(ImGuiCol.Text, task.IsFailed && !task.IsSuperseded ? ImGuiTheme.Error : ImGuiTheme.Muted);
+                Gui.PushTextWrapPos(0);
+                Gui.TextUnformatted(task.IsRunning ? string.Join("\n", messages) : task.Message);
+                Gui.PopTextWrapPos();
+                Gui.PopStyleColor();
+                if (task.IsFailed) Record("task/error/" + task.Id);
+                if (task.IsFailed && Gui.BeginPopupContextItem("error"))
+                {
+                    if (Gui.MenuItem("Copier l’erreur")) Gui.SetClipboardText(task.Message);
+                    Gui.EndPopup();
+                }
+            }
+            else
+            {
+                foreach (var line in messages) MutedText(Elide(line, Gui.GetContentRegionAvail().X));
+                if (Gui.IsItemHovered()) TextTooltip(task.Message);
+            }
+            Gui.TableNextColumn();
+            if (task.IsFailed) Gui.TextColored(task.IsSuperseded ? ImGuiTheme.Muted : ImGuiTheme.Error, task.IsSuperseded ? "Échec · relancé" : task.Status);
+            else Gui.TextUnformatted(task.Status);
+            Gui.TextDisabled(Elide(task.Category, Gui.GetContentRegionAvail().X));
+            Gui.TableNextColumn();
+            if (task.IsQueued) MutedText("—");
+            else
+            {
+                OperationProgress((float)task.ProgressPercent / 100, new(-1, 5), task.Status, task.IsProgressIndeterminate, task.Id.ToString());
+                MutedText(task.ProgressLabel);
+            }
+            Gui.TableNextColumn(); Gui.TextUnformatted(task.IsQueued ? "—" : task.Duration);
             Gui.TableNextColumn();
             var actionsX = Gui.GetCursorScreenPos().X;
             if (task.CanCancel) { ActionButton(task, "Annuler", "CancelCommand"); Record("task/cancel/" + task.Id); }
-            var resumable = vm.EpicEngineDownloads.FirstOrDefault(item => item.TaskId == task.Id && item.CanRetry);
-            if (resumable is not null) { ActionButton(resumable, "Reprendre", "RetryCommand", true); Record("task/retry/" + task.Id); }
+            if (task.RetryCommand is not null) { ActionButton(task, "Reprendre", "RetryCommand", true); Record("task/retry/" + task.Id); }
+            else if (resumable is not null) { ActionButton(resumable, "Reprendre", "RetryCommand", true); Record("task/retry/" + task.Id); }
             var linkIndex = 0;
             foreach (var link in task.Links) { Gui.PushID(linkIndex++); ActionButton(link, link.Label, "OpenCommand"); Gui.PopID(); }
             if (openTarget && Gui.GetMousePos().X < actionsX) Execute(task, "{Binding OpenTargetCommand}");

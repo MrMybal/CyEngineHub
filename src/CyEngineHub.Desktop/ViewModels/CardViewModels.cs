@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Globalization;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using CyEngineHub.Build.Presets;
 using CyEngineHub.Core.Tasks;
 using CyEngineHub.Core.Processes;
@@ -1061,6 +1059,11 @@ public sealed class EngineCardViewModel : ObservableObject
     public bool IsInstallationAvailable => Engine.Health != EngineHealth.Broken;
     public string OfficialUpdateLabel => !IsInstallationAvailable ? "Installation indisponible" : IsOfficialEpic ? _officialUpdateLabel : "—";
     public bool OfficialUpdateAvailable => _officialUpdateAvailable;
+    public bool GitUpdateVerified => EngineGitStatus?.RemoteChecked == true && EngineGitMessage.Length == 0;
+    public string GitUpdateLabel => GitUpdateVerified
+        ? EngineGitStatus!.Status.Behind > 0 ? $"Git · {EngineGitStatus.Status.Behind} commit(s) à récupérer" : "Git · à jour"
+        : EngineGitMessage.Length > 0 ? EngineGitMessage : "Git · suivi distant non vérifié";
+    public bool HasGitCheck => EngineGitStatus is not null || !EngineGitMessage.StartsWith("Branche Git non vérifiée", StringComparison.Ordinal);
     public void ApplyOfficialUpdate(string label, bool available)
     {
         SetProperty(ref _officialUpdateLabel, label, nameof(OfficialUpdateLabel));
@@ -1071,7 +1074,14 @@ public sealed class EngineCardViewModel : ObservableObject
 
     public string OfficialSourceLabel => IsOfficialEpic ? "OFFICIEL EPIC" : "SOURCE / PERSONNALISÉ";
 
-    public IReadOnlyList<EngineInstallationOptionViewModel> InstallationOptions { get; }
+    public IReadOnlyList<EngineInstallationOptionViewModel> InstallationOptions { get; private set; }
+
+    internal void RefreshInstallationOptions()
+    {
+        InstallationOptions = BuildInstallationOptions(Path);
+        OnPropertyChanged(nameof(InstallationOptions));
+        OnPropertyChanged(nameof(LinuxComponentStatus));
+    }
 
     public string LinuxComponentStatus => Directory.Exists(System.IO.Path.Combine(
         Engine.RootPath,
@@ -1162,11 +1172,11 @@ public sealed class EngineCardViewModel : ObservableObject
 
     private static IReadOnlyList<EngineInstallationOptionViewModel> BuildInstallationOptions(string rootPath)
     {
-        var engineRoot = System.IO.Path.Combine(rootPath, "Engine");
-        bool HasDirectory(params string[] parts) => Directory.Exists(
-            parts.Aggregate(rootPath, System.IO.Path.Combine));
-        bool HasFile(params string[] parts) => File.Exists(
-            parts.Aggregate(rootPath, System.IO.Path.Combine));
+        // Source headers and platform folders also ship with the base engine.
+        // An interrupted copy can already contain the binary, with the rest still staged.
+        var staged = System.IO.Path.Combine(System.IO.Path.TrimEndingDirectorySeparator(rootPath) + ".cyenginehub-components", "files");
+        bool Installed(params string[] markers) => markers.Any(marker =>
+            File.Exists(System.IO.Path.Combine(rootPath, marker)) && !File.Exists(System.IO.Path.Combine(staged, marker)));
 
         return
         [
@@ -1174,43 +1184,42 @@ public sealed class EngineCardViewModel : ObservableObject
                 "source",
                 "Moteur Source",
                 "Code source C++ du moteur",
-                Directory.Exists(System.IO.Path.Combine(engineRoot, "Source"))),
+                Installed("Engine/Source/Runtime/Core/Private/Misc/Paths.cpp")),
             new EngineInstallationOptionViewModel(
                 "metahuman",
                 "Données essentielles de MetaHuman Creator",
                 "Core Data et plugins MetaHuman installés localement",
-                HasDirectory("Engine", "Plugins", "Marketplace", "MetaHuman") ||
-                HasDirectory("Engine", "Plugins", "Animation", "MetaHuman")),
+                Installed("Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Optional/Animation/TemplateAnimations/DT_MH_TemplateAnimations.uasset")),
             new EngineInstallationOptionViewModel(
                 "symbols",
                 "Symboles d’édition pour débogage",
                 "PDB de l’éditeur Unreal",
-                HasFile("Engine", "Binaries", "Win64", "UnrealEditor.pdb") ||
-                HasFile("Engine", "Binaries", "Win64", "UE4Editor.pdb")),
+                Installed("Engine/Binaries/Win64/UnrealEditor.pdb", "Engine/Binaries/Win64/UE4Editor.pdb")),
             new EngineInstallationOptionViewModel(
                 "android",
                 "Plateforme cible Android",
                 "Modules et outils de compilation Android",
-                HasDirectory("Engine", "Platforms", "Android") ||
-                HasDirectory("Engine", "Source", "Runtime", "Android")),
+                Installed("Engine/Binaries/Android/UnrealGame-Android-DebugGame-arm64.so", "Engine/Binaries/Android/UE4Game-Android-Shipping-arm64.so")),
             new EngineInstallationOptionViewModel(
                 "ios",
                 "Plateforme cible iOS",
                 "Modules de compilation iOS",
-                HasDirectory("Engine", "Platforms", "IOS") ||
-                HasDirectory("Engine", "Source", "Runtime", "IOS")),
+                Installed("Engine/Binaries/IOS/UnrealGame", "Engine/Binaries/IOS/UE4Game")),
             new EngineInstallationOptionViewModel(
                 "linux",
                 "Plateforme cible Linux",
                 "Modules et toolchain Linux",
-                HasDirectory("Engine", "Platforms", "Linux") ||
-                HasDirectory("Engine", "Extras", "ThirdPartyNotUE", "SDKs", "HostWin64")),
+                // UnrealGame is copied early. Check a late SDK library too, even if the
+                // user cleared the staging folder after canceling a partial install.
+                (Installed("Engine/Binaries/Linux/UnrealGame") &&
+                 Installed("Engine/Source/ThirdParty/SoundTouchZ/lib/Linux/x86_64-unknown-linux-gnu/libSoundTouchZ.a",
+                     "Engine/Source/ThirdParty/zlib/1.3/lib/Unix/x86_64-unknown-linux-gnu/Release/libz.a")) ||
+                Installed("Engine/Binaries/Linux/UE4Game")),
             new EngineInstallationOptionViewModel(
                 "mac",
                 "Plateforme cible Mac",
                 "Modules de compilation macOS",
-                HasDirectory("Engine", "Platforms", "Mac") ||
-                HasDirectory("Engine", "Source", "Runtime", "Apple")),
+                Installed("Engine/Binaries/Mac/UnrealGame.app/Contents/MacOS/UnrealGame")),
         ];
     }
 }
@@ -1249,6 +1258,7 @@ public sealed class EngineInstallationOptionViewModel : ObservableObject
             if (SetProperty(ref _isSelected, value))
             {
                 OnPropertyChanged(nameof(Status));
+                OnPropertyChanged(nameof(StatusColor));
             }
         }
     }
@@ -1267,6 +1277,7 @@ public sealed class EngineInstallationOptionViewModel : ObservableObject
 
     public bool CanEditSelection => IsEditable && !IsInstalled;
 
+    public string StatusColor => IsInstalled ? "#5CD26E" : IsSelected ? "#F5A623" : "#8294A8";
     public string Status => IsInstalled
         ? "Installé"
         : IsSelected
@@ -1431,7 +1442,7 @@ public sealed class LibraryFacetOptionViewModel : ObservableObject
 public sealed class FabInstallVersionOptionViewModel : ObservableObject
 {
     public string LocalSourceNotice { get; init; } = string.Empty;
-    public IBrush LocalSourceForeground { get; init; } = Brushes.LightGray;
+    public string LocalSourceForeground { get; init; } = "#D3D3D3";
     private bool _isSelected;
     private string _compatibilityNotice = string.Empty;
 
@@ -2056,7 +2067,7 @@ public sealed class FabEngineVersionBadgeViewModel
     public string Version { get; }
     public string DisplayVersion => $"{(IsInstalled ? "✓" : "○")} UE : {FormatVersion(Version)}";
     public bool IsInstalled { get; }
-    public IBrush Foreground => IsInstalled ? Brushes.LightGreen : Brushes.IndianRed;
+    public string Foreground => IsInstalled ? "#90EE90" : "#CD5C5C";
     public string ToolTip => IsInstalled
         ? $"Unreal Engine {FormatVersion(Version)} est installé"
         : $"Unreal Engine {FormatVersion(Version)} n’est pas installé";
@@ -2074,12 +2085,12 @@ public sealed class FabEngineVersionBadgeViewModel
 
 public sealed class RawLogEntryViewModel
 {
-    private static readonly IBrush DefaultForeground = new SolidColorBrush(Color.Parse("#93A4B6"));
-    private static readonly IBrush InfoForeground = new SolidColorBrush(Color.Parse("#9EB0C2"));
-    private static readonly IBrush TaskForeground = new SolidColorBrush(Color.Parse("#70A8FA"));
-    private static readonly IBrush WarningForeground = new SolidColorBrush(Color.Parse("#D9A55C"));
-    private static readonly IBrush ErrorForeground = new SolidColorBrush(Color.Parse("#E8747C"));
-    private static readonly IBrush OutputForeground = new SolidColorBrush(Color.Parse("#79C7C3"));
+    private static readonly string DefaultForeground = "#93A4B6";
+    private static readonly string InfoForeground = "#9EB0C2";
+    private static readonly string TaskForeground = "#70A8FA";
+    private static readonly string WarningForeground = "#D9A55C";
+    private static readonly string ErrorForeground = "#E8747C";
+    private static readonly string OutputForeground = "#79C7C3";
 
     public RawLogEntryViewModel(string text, bool full = true)
     {
@@ -2090,9 +2101,9 @@ public sealed class RawLogEntryViewModel
 
     public string Text { get; }
     public string DisplayText { get; }
-    public IBrush Foreground { get; }
+    public string Foreground { get; }
 
-    private static IBrush ResolveForeground(string text)
+    private static string ResolveForeground(string text)
     {
         if (text.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("[FATAL]", StringComparison.OrdinalIgnoreCase))
@@ -2152,7 +2163,7 @@ public sealed class ProjectCardViewModel
 
     public string Name => Organization.DisplayName;
 
-    public Bitmap? Thumbnail { get; }
+    public HubImage? Thumbnail { get; }
 
     public bool HasThumbnail => Thumbnail is not null;
 
@@ -2182,7 +2193,7 @@ public sealed class ProjectCardViewModel
 
     public ICommand OpenDetailsCommand { get; }
 
-    private static Bitmap? LoadThumbnail(UnrealProject project)
+    private static HubImage? LoadThumbnail(UnrealProject project)
     {
         var candidates = new List<string>();
         var configuredThumbnail = ReadConfiguredProjectThumbnail(project.RootPath);
@@ -2202,7 +2213,7 @@ public sealed class ProjectCardViewModel
                 if (info.Exists && info.Length is > 0 and <= 20 * 1024 * 1024 &&
                     (info.Attributes & FileAttributes.ReparsePoint) == 0)
                 {
-                    return new Bitmap(path);
+                    return new HubImage(path);
                 }
             }
             catch (Exception exception) when (
@@ -3029,12 +3040,13 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
     public string UpdateForeground => HasSupplierUpdate ? "#D9A55C" : UpdateLabel.Contains("à jour", StringComparison.Ordinal) ? "#65CCA9" : "#8294A8";
     public void SetSupplierUpdate(string label, bool available) { UpdateLabel = label; HasSupplierUpdate = available; OnPropertyChanged(nameof(UpdateForeground)); }
     private readonly CancellationTokenSource _thumbnailCancellation = new();
-    private readonly Func<Uri?, CancellationToken, Task<Bitmap?>> _loadThumbnail;
-    private readonly Func<Uri?, CancellationToken, Task<Bitmap?>> _loadPreview;
-    private readonly Func<Uri?, CancellationToken, Task<Bitmap?>> _loadGalleryThumbnail;
-    private Bitmap? _thumbnail;
+    private readonly Func<Uri?, CancellationToken, Task<HubImage?>> _loadThumbnail;
+    private readonly Func<Uri?, CancellationToken, Task<HubImage?>> _loadPreview;
+    private readonly Func<Uri?, CancellationToken, Task<HubImage?>> _loadGalleryThumbnail;
+    private HubImage? _thumbnail;
     private bool _isThumbnailLoading;
     private bool _thumbnailLoadStarted;
+    private DateTime _thumbnailRetryAfter;
     private bool _galleryLoadStarted;
     private bool _isGalleryLoading;
     private string _fullDescription;
@@ -3042,7 +3054,7 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
     private string _descriptionSource;
     private MarketplaceDescriptionDocument? _descriptionDocument;
     private IReadOnlyList<Uri> _galleryUris;
-    private Bitmap? _selectedGalleryImage;
+    private HubImage? _selectedGalleryImage;
     private double _cardWidth = 310;
     private double _cardHeight = 285;
     private double _imageHeight = 150;
@@ -3055,14 +3067,14 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
         RemoteFabAsset asset,
         LibraryItemOrganizationViewModel organization,
         Action<RemoteFabAssetCardViewModel> openDetails,
-        Func<Uri?, CancellationToken, Task<Bitmap?>> loadThumbnail,
+        Func<Uri?, CancellationToken, Task<HubImage?>> loadThumbnail,
         Func<RemoteFabAssetCardViewModel, Task>? openListing = null,
         Func<RemoteFabAssetCardViewModel, Task>? download = null,
         Action<RemoteFabAssetCardViewModel>? openInstall = null,
         Action<RemoteFabAssetCardViewModel>? openCollections = null,
         bool isHidden = false,
-        Func<Uri?, CancellationToken, Task<Bitmap?>>? loadPreview = null,
-        Func<Uri?, CancellationToken, Task<Bitmap?>>? loadGalleryThumbnail = null)
+        Func<Uri?, CancellationToken, Task<HubImage?>>? loadPreview = null,
+        Func<Uri?, CancellationToken, Task<HubImage?>>? loadGalleryThumbnail = null)
     {
         Asset = asset;
         Organization = organization;
@@ -3194,7 +3206,7 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
 
     public bool HasListingUri => ListingUri is not null;
 
-    public Bitmap? Thumbnail
+    public HubImage? Thumbnail
     {
         get => _thumbnail;
         private set
@@ -3210,7 +3222,7 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
 
     public bool HasThumbnail => Thumbnail is not null;
 
-    public Bitmap? PreviewImage => SelectedGalleryImage ?? GalleryImages.ElementAtOrDefault(_selectedGalleryIndex)?.Image ??
+    public HubImage? PreviewImage => SelectedGalleryImage ?? GalleryImages.ElementAtOrDefault(_selectedGalleryIndex)?.Image ??
         (_selectedGalleryIndex <= 0 ? Thumbnail : null);
 
     public bool HasPreviewImage => PreviewImage is not null;
@@ -3278,7 +3290,7 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
 
     public string LocalStatusLabel => IsStoredLocally ? "En local" : "À télécharger";
 
-    public IBrush LocalStatusForeground => IsStoredLocally ? Brushes.LightGreen : Brushes.Gray;
+    public string LocalStatusForeground => IsStoredLocally ? "#90EE90" : "#808080";
 
     public IReadOnlyList<string> PersonalCollections => _personalCollections;
 
@@ -3316,7 +3328,7 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
 
     public bool HasGalleryImages => GalleryImages.Count > 0;
 
-    public Bitmap? SelectedGalleryImage
+    public HubImage? SelectedGalleryImage
     {
         get => _selectedGalleryImage;
         private set
@@ -3405,7 +3417,7 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
 
     public void EnsureThumbnailLoaded()
     {
-        if (_disposed || _thumbnailLoadStarted || Asset.ThumbnailUri is null)
+        if (_disposed || _thumbnailLoadStarted || Asset.ThumbnailUri is null || DateTime.UtcNow < _thumbnailRetryAfter)
         {
             return;
         }
@@ -3494,6 +3506,11 @@ public sealed partial class RemoteFabAssetCardViewModel : ObservableObject, IDis
             if (!_disposed)
             {
                 IsThumbnailLoading = false;
+                if (Thumbnail is null)
+                {
+                    _thumbnailLoadStarted = false;
+                    _thumbnailRetryAfter = DateTime.UtcNow.AddSeconds(30);
+                }
             }
         }
     }
@@ -3703,7 +3720,9 @@ public sealed class TaskItemViewModel : ObservableObject
     public void ApplySnapshot(HubTaskSnapshot snapshot)
     {
         if (_snapshot == snapshot) return;
+        var changedSection = _snapshot.IsDownload != snapshot.IsDownload;
         _snapshot = snapshot;
+        if (changedSection) OnPropertyChanged(nameof(IsDownload));
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(Message));
         OnPropertyChanged(nameof(ProgressPercent));
@@ -3737,6 +3756,21 @@ public sealed class TaskItemViewModel : ObservableObject
     };
 
     public string Message => _snapshot.Error ?? _snapshot.Message ?? string.Empty;
+    public bool IsFailed => TaskStatus == HubTaskStatus.Failed;
+    public bool IsSuperseded { get; private set; }
+    public ICommand? RetryCommand { get; private set; }
+
+    internal void SetRetry(ICommand? command)
+    {
+        RetryCommand = command;
+        OnPropertyChanged(nameof(RetryCommand));
+    }
+
+    internal void MarkSuperseded()
+    {
+        IsSuperseded = true;
+        SetRetry(null);
+    }
 
     public double ProgressPercent => (_snapshot.Progress ?? 0) * 100;
     public bool IsProgressIndeterminate => _snapshot.Progress is null && CanCancel;
@@ -3761,7 +3795,7 @@ public sealed class TaskItemViewModel : ObservableObject
     {
         if (snapshot.StartedAt is null)
         {
-            return "En attente";
+            return snapshot.Status == HubTaskStatus.Canceled ? "—" : "En attente";
         }
 
         var end = snapshot.FinishedAt ?? DateTimeOffset.UtcNow;

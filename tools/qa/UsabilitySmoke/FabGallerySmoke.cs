@@ -1,6 +1,3 @@
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Media.Imaging;
 using CyEngineHub.Desktop.ImGui;
 using CyEngineHub.Desktop.ViewModels;
 using CyEngineHub.Fab.Remote;
@@ -102,18 +99,24 @@ static partial class Program
         await ImGuiDiagnostics.EscapeAsync(window);
         Check(!vm.IsFabImagePreviewVisible && vm.IsRemoteFabProductVisible, "Escape closes only the viewer and keeps the product fiche");
         window.Width = 1440; await ImGuiDiagnostics.FramesAsync(window, 4);
+        await ImGuiDiagnostics.ClickAsync(window, "gallery-open");
+        var closeBounds = ImGuiDiagnostics.ElementBounds(window, "gallery-close");
+        var frameBounds = ImGuiDiagnostics.ElementBounds(window, "gallery-canvas");
+        Check(closeBounds.X > frameBounds.Z - 60 && closeBounds.Y < frameBounds.Y, "Gallery close is in the top-right header above the canvas");
+        await ImGuiDiagnostics.ClickAsync(window, "gallery-close");
+        Check(!vm.IsFabImagePreviewVisible && vm.IsRemoteFabProductVisible, "The top-right cross returns to the product without closing it");
         await TestGalleryLifetime(selected.Organization, source, uris);
         TestGalleryCacheBudget(directory);
     }
 
     static async Task TestGalleryLifetime(LibraryItemOrganizationViewModel organization, RemoteFabAsset source, Uri[] uris)
     {
-        var requests = new List<(Uri Uri, CancellationToken Token, TaskCompletionSource<Bitmap?> Completion)>();
+        var requests = new List<(Uri Uri, CancellationToken Token, TaskCompletionSource<HubImage?> Completion)>();
         var thumbnails = 0;
         using var card = new RemoteFabAssetCardViewModel(source, organization, _ => { },
-            (_, _) => Task.FromResult<Bitmap?>(null),
-            loadPreview: (uri, token) => { var completion = new TaskCompletionSource<Bitmap?>(); requests.Add((uri!, token, completion)); return completion.Task; },
-            loadGalleryThumbnail: (_, _) => { thumbnails++; return Task.FromResult<Bitmap?>(null); });
+            (_, _) => Task.FromResult<HubImage?>(null),
+            loadPreview: (uri, token) => { var completion = new TaskCompletionSource<HubImage?>(); requests.Add((uri!, token, completion)); return completion.Task; },
+            loadGalleryThumbnail: (_, _) => { thumbnails++; return Task.FromResult<HubImage?>(null); });
         card.EnsureGalleryLoaded();
         Check(requests.Count == 1 && thumbnails == 0, "Opening a gallery loads only the selected full image, not every large image or thumbnail");
         card.EnsureGalleryThumbnailLoaded(1); card.EnsureGalleryThumbnailLoaded(1);
@@ -127,10 +130,10 @@ static partial class Program
         Check(card.GalleryImages.Count == 5 && requests.Count == 4 && card.SelectedGalleryIndex == 2, "Late product details rebuild an already initialized gallery");
         card.Dispose(); requests[3].Completion.SetResult(null); await Task.Yield();
         Check(requests[3].Token.IsCancellationRequested && card.GalleryImages.Count == 0, "Closing a fiche cancels pending work and releases gallery images");
-        using var bounded = new RemoteFabAssetCardViewModel(source with { ImageUris = Enumerable.Range(0, 40).Select(i => new Uri($"https://example.invalid/{i}")).Concat([new Uri("file:///C:/private")]).ToArray() }, organization, _ => { }, (_, _) => Task.FromResult<Bitmap?>(null));
+        using var bounded = new RemoteFabAssetCardViewModel(source with { ImageUris = Enumerable.Range(0, 40).Select(i => new Uri($"https://example.invalid/{i}")).Concat([new Uri("file:///C:/private")]).ToArray() }, organization, _ => { }, (_, _) => Task.FromResult<HubImage?>(null));
         bounded.EnsureGalleryLoaded();
         Check(bounded.GalleryImages.Count == 32, "Gallery entries are bounded and restricted to safe HTTPS image addresses");
-        using var empty = new RemoteFabAssetCardViewModel(source with { ImageUris = [], ThumbnailUri = null }, organization, _ => { }, (_, _) => Task.FromResult<Bitmap?>(null));
+        using var empty = new RemoteFabAssetCardViewModel(source with { ImageUris = [], ThumbnailUri = null }, organization, _ => { }, (_, _) => Task.FromResult<HubImage?>(null));
         empty.ApplyProductDetails(new("Empty", [])); empty.EnsureGalleryLoaded(); empty.MoveGalleryImage(1);
         Check(empty.GalleryCounter == "0 / 0" && empty.GalleryStatus == "Aucune image disponible", "Products without images stay usable with an explicit empty state");
     }

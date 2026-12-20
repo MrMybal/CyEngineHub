@@ -5,14 +5,14 @@ description: Réglez les limites de transfert, reprenez les téléchargements et
 section: Assets et bibliothèques
 parent: library
 order: 12
-sourceRevision: 5
+sourceRevision: 6
 kind: guide
 previous: fab
 next: install
 ---
 # Téléchargements, reprise et concurrence {#downloads-resume-and-concurrency}
 
-Deux réglages visent des ressources différentes : nombre global de téléchargements de bibliothèque simultanés et connexions natives Fab/Megascans par transfert. Plus de connexions n’assure pas un meilleur débit ; serveur, compression, CPU et disque peuvent limiter le résultat.
+Le nombre de téléchargements simultanés s’applique à Unreal, Fab et Megascans ensemble. Les connexions par transfert se règlent séparément pour chaque source. Quand [un moteur ou ses composants](doc:engine-updates) passent dans Actions, un autre transfert peut démarrer pendant l’installation.
 
 ## Configurer les transferts {#configure-transfers}
 

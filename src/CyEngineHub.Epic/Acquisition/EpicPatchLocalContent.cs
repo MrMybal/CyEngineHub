@@ -19,6 +19,8 @@ internal sealed class EpicPatchLocalContent
         Action<int, int>? progress, CancellationToken token)
     {
         var result = new EpicPatchLocalContent();
+        token.ThrowIfCancellationRequested();
+        if (changed.Count == 0) return result;
         var needed = changed.SelectMany(file => file.Parts).GroupBy(part => part.ChunkGuid, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
         var sources = new Dictionary<string, List<Source>>(StringComparer.OrdinalIgnoreCase);

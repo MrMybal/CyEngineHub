@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
-using Avalonia.Media.Imaging;
 using CyEngineHub.Desktop.ViewModels;
 using Hexa.NET.ImGui;
 using Gui = Hexa.NET.ImGui.ImGui;
@@ -14,7 +13,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
 {
     private readonly UiDocument _document;
     private readonly Dictionary<string, UiDocument> _panels = new(StringComparer.Ordinal);
-    private readonly Func<Bitmap, nint> _image;
+    private readonly Func<HubImage, nint> _image;
     private readonly Action<string>? _nativeAction;
     private readonly Queue<Action> _actions = new();
     private readonly HashSet<RemoteFabAssetRowViewModel> _realized = [];
@@ -25,7 +24,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
     private readonly Dictionary<string, UiListViewport> _lists = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _tabSelections = new(StringComparer.Ordinal);
     private readonly bool _main;
-    private Bitmap? _logo;
+    private HubImage? _logo;
     private object? _root;
     private string _page = "";
     private string? _error;
@@ -41,7 +40,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
     public IReadOnlyCollection<string> VisitedNodes => _visited;
     internal float RenderedFontSize { get; private set; }
 
-    public ImGuiWorkspace(string layout, Func<Bitmap, nint> image, Action<string>? nativeAction)
+    public ImGuiWorkspace(string layout, Func<HubImage, nint> image, Action<string>? nativeAction)
     {
         _document = UiDocument.Load(layout);
         _main = layout == "Main";
@@ -49,8 +48,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
         _nativeAction = nativeAction;
         if (_main)
         {
-            using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://CyEngineHub.Desktop/Assets/Branding/cyenginehub-logo.png"));
-            _logo = new Bitmap(stream);
+            _logo = HubImage.Logo();
         }
     }
 
@@ -91,12 +89,11 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
         }
         while (_actions.TryDequeue(out var action))
         {
-            try
+            UiDispatcher.UIThread.Post(() =>
             {
-                if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) action();
-                else Avalonia.Threading.Dispatcher.UIThread.Post(action);
-            }
-            catch (Exception exception) { _error = exception.InnerException?.Message ?? exception.Message; }
+                try { action(); }
+                catch (Exception exception) { _error = exception.InnerException?.Message ?? exception.Message; }
+            });
         }
     }
 
@@ -137,18 +134,57 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
             if (Gui.BeginPopupModal(name, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove))
             {
                 var editingText = Gui.GetIO().WantTextInput;
-                if (border is not null) DrawModalBody(border);
-                if (index == layers.Length - 1 && !editingText && Gui.IsKeyPressed(ImGuiKey.Escape))
+                var panel = border?["Name"] == "FabOptionsDialog" ? VisibleFabPanel(border) : node;
+                var buttons = panel?.Descendants().Where(child => child.Kind == "Button").ToArray() ?? [];
+                var dismiss = buttons.FirstOrDefault(child => child["Content"] == "✕" && child["Classes"] == "history") ??
+                    buttons.LastOrDefault(child => UiBinding.Path(child["Command"]) is { } path &&
+                        (path.StartsWith("Cancel", StringComparison.Ordinal) || path.StartsWith("Close", StringComparison.Ordinal) || path.StartsWith("Postpone", StringComparison.Ordinal)));
+                if (dismiss != null)
                 {
-                    var activePanel = border?["Name"] == "FabOptionsDialog" ? VisibleFabPanel(border) : node;
-                    var cancel = activePanel?.Descendants().Select(child => child["Command"]).LastOrDefault(command =>
-                        UiBinding.Path(command) is { } path && (path.StartsWith("Cancel", StringComparison.Ordinal) || path.StartsWith("Close", StringComparison.Ordinal) || path.StartsWith("Postpone", StringComparison.Ordinal)));
-                    if (cancel is not null) Execute(_root, cancel);
+                    var gallery = border?["Name"] == "FabGalleryViewer";
+                    var command = dismiss["Command"];
+                    var caption = gallery && _root is MainWindowViewModel vm ? vm.SelectedRemoteFabAssetCard?.Name : null;
+                    var enabled = UiBinding.Read(_root, command) is ICommand action && action.CanExecute(null);
+                    Gui.BeginDisabled(!enabled);
+                    var close = PopupClose("command/" + UiBinding.Path(command) + "/" + dismiss.Id, caption);
+                    if (gallery) Record("gallery-close");
+                    Gui.EndDisabled();
+                    if (enabled && index == layers.Length - 1 && (close || !editingText && Gui.IsKeyPressed(ImGuiKey.Escape)))
+                        Execute(_root, command);
                 }
+                if (border is not null) DrawModalBody(border);
                 DrawModalAt(index + 1);
                 Gui.EndPopup();
             }
         }
+    }
+
+    private bool PopupClose(string key, string? caption = null)
+    {
+        var start = Gui.GetCursorPos();
+        var side = Gui.GetFrameHeight() + 4 * UiScale;
+        var width = Gui.GetContentRegionAvail().X;
+        if (!string.IsNullOrEmpty(caption))
+        {
+            Gui.AlignTextToFramePadding();
+            Gui.TextUnformatted(Elide(caption, Math.Max(1, width - side - 12)));
+            Gui.SameLine();
+        }
+        Gui.SetCursorPosX(start.X + width - side);
+        Gui.PushStyleColor(ImGuiCol.Button, System.Numerics.Vector4.Zero);
+        Gui.PushStyleColor(ImGuiCol.ButtonHovered, Vector4.Lerp(ImGuiTheme.Panel, ImGuiTheme.Error, .6f));
+        var clicked = Gui.Button("###close-popup", new(side, side));
+        Record(key);
+        Gui.PopStyleColor(2);
+        var center = (Gui.GetItemRectMin() + Gui.GetItemRectMax()) * .5f;
+        var delta = side * .17f;
+        var ink = Gui.GetColorU32(ImGuiCol.Text);
+        var draw = Gui.GetWindowDrawList();
+        draw.AddLine(center - new Vector2(delta), center + new Vector2(delta), ink, 1.7f * UiScale);
+        draw.AddLine(center - new Vector2(delta, -delta), center + new Vector2(delta, -delta), ink, 1.7f * UiScale);
+        if (Gui.IsItemHovered()) Gui.SetTooltip("Fermer (Échap)");
+        if (string.IsNullOrEmpty(caption)) Gui.SetCursorPos(start);
+        return clicked;
     }
 
     private void DrawModalBody(UiNode border)
@@ -185,6 +221,8 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
     private void DrawNode(UiNode node, object? context)
     {
         if (node.IsModal || !Visible(node, context)) return;
+        if (node.Kind == "Button" && node["Content"] == "✕" && node["Classes"] == "history" &&
+            UiBinding.Path(node["Command"]) != "ClearAdvancedLibraryFiltersCommand") return;
         if (_focusCompilation && node["Name"] == "EngineCompilationPanel")
         { Gui.Dummy(new(1, 1)); Gui.SetScrollHereY(0); _focusCompilation = false; }
         if (node["DataContext"] is { } dataContext) context = UiBinding.Read(context, dataContext);
@@ -217,6 +255,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
                 if (context is MarketplaceConnectorViewModel connector && UiBinding.Path(node["IsChecked"]) == "IsEnabled")
                     Record("connector-enabled/" + connector.Id);
                 if (context is FabInstallationConfigurationOptionViewModel option) Record("script-option/" + option.Id);
+                if (context is EngineInstallationOptionViewModel component) Record("engine-option/" + component.Id);
                 if (node.Children.Length > 0)
                 {
                     Gui.SameLine(); Gui.BeginGroup();
@@ -600,6 +639,24 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
         var selected = UiBinding.Read(context, node["SelectedItem"]);
         var scroll = node.Kind == "ListBox";
         var binding = UiBinding.Path(node["ItemsSource"]) ?? node.Id;
+        if (binding == "SelectedEngineDetails.InstallationOptions")
+        {
+            DrawInstallationOptions(values.Cast<EngineInstallationOptionViewModel>().ToArray());
+            return;
+        }
+        if (binding is "EngineToolchains" or "SelectedEngineToolchains")
+        {
+            foreach (var engine in values.Cast<EngineToolchainCardViewModel>())
+            {
+                Gui.PushID(engine.Snapshot.EngineId);
+                Gui.Spacing();
+                Gui.TextColored(ImGuiTheme.AccentLabel, engine.Name + "   " + engine.Version);
+                Gui.TextDisabled(engine.Summary);
+                DrawCompatibility(engine.Checks);
+                Gui.PopID();
+            }
+            return;
+        }
         if (binding is "BuildLogs" or "GitLogs" or "FilteredRawLogEntries")
         {
             DrawCyUiLogs(binding, values, node);
@@ -666,6 +723,10 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
                 Gui.BeginGroup();
                 if (Equals(item, selected)) Gui.PushStyleColor(ImGuiCol.Text, ImGuiTheme.AccentLabel);
                 DrawNode(template, item);
+                if (item is MarketplaceLibraryLocationViewModel library)
+                    DrawLibraryUsage(library, library.Path, library.MaximumGigabytes);
+                else if (item is ConnectorLibraryLocationViewModel connectorLibrary)
+                    DrawLibraryUsage(connectorLibrary, connectorLibrary.Path, connectorLibrary.MaximumGigabytes);
                 if (Equals(item, selected)) Gui.PopStyleColor();
                 Gui.EndGroup();
                 if (item is FabLocalContentPackCardViewModel or QuixelLocalAssetCardViewModel or QuixelCollectionCardViewModel or ConnectorAssetViewModel)
@@ -718,7 +779,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
 
     private void DrawImage(UiNode node, object? context)
     {
-        if (UiBinding.Read(context, node["Source"]) is not Bitmap bitmap) return;
+        if (UiBinding.Read(context, node["Source"]) is not HubImage bitmap) return;
         var preview = node["Source"]?.Contains("PreviewImage", StringComparison.Ordinal) == true;
         var width = Math.Clamp(node.Number("Width", preview ? Gui.GetContentRegionAvail().X : 230), 32, Math.Max(32, Gui.GetContentRegionAvail().X));
         var height = width * bitmap.PixelSize.Height / Math.Max(1, bitmap.PixelSize.Width);
@@ -738,7 +799,7 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
         if (texture != 0) Gui.Image(new ImTextureRef { TexID = new ImTextureID((ulong)texture) }, size); else Gui.Dummy(size);
     }
 
-    internal static string NormalizeLabel(string label) => label.Replace("✕", "Fermer", StringComparison.Ordinal)
+    internal static string NormalizeLabel(string label) => label.Replace("✕", "×", StringComparison.Ordinal)
         .Replace("←", "<", StringComparison.Ordinal).Replace("→", ">", StringComparison.Ordinal)
         .Replace("🌐", "Web", StringComparison.Ordinal).Replace("⚙", "", StringComparison.Ordinal)
         .Replace("↺", "Reset", StringComparison.Ordinal).Replace("＋", "+", StringComparison.Ordinal)
@@ -747,11 +808,6 @@ internal sealed unsafe partial class ImGuiWorkspace : IDisposable
     internal static Vector4 Color(object? context, string? expression, Vector4 fallback)
     {
         var value = UiBinding.Read(context, expression);
-        if (value is Avalonia.Media.ISolidColorBrush brush)
-        {
-            var color = brush.Color;
-            return ImGuiTheme.Rgb((uint)(color.R << 16 | color.G << 8 | color.B));
-        }
         if (value is string { Length: 7 } text && text.StartsWith('#') && uint.TryParse(text[1..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
             return ImGuiTheme.Rgb(rgb);
         return fallback;

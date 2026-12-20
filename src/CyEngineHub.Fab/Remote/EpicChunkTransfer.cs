@@ -66,9 +66,9 @@ internal sealed class EpicChunkTransfer(HttpClient httpClient, int parallelism, 
                     catch (Exception exception) when (IsRetryableChunkError(exception) && !token.IsCancellationRequested)
                     {
                         if (attempt + 1 >= MaximumChunkAttempts)
-                            throw new IOException($"Téléchargement interrompu après {MaximumChunkAttempts} tentatives pour un chunk. Le cache validé est conservé ; cliquez sur Reprendre. {exception.Message}", exception);
+                            throw new IOException($"Échec après {MaximumChunkAttempts} tentatives. {exception.Message} Reprendre le téléchargement réutilisera le cache validé.", exception);
                         Report(chunk.ChunkId, 0, force: true,
-                            message: $"Incident réseau · nouvelle tentative {attempt + 2}/{MaximumChunkAttempts} · chunks validés conservés");
+                            message: $"Transfert interrompu · nouvelle tentative {attempt + 2}/{MaximumChunkAttempts} · chunks validés conservés");
                         // Release file handles and discard only this attempt before the cancellable backoff.
                         if (File.Exists(partial)) File.Delete(partial);
                         await (retryDelay ?? DefaultRetryDelayAsync)(attempt, token).ConfigureAwait(false);

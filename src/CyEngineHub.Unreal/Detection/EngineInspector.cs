@@ -32,7 +32,7 @@ public sealed class EngineInspector : IEngineInspector
         var version = build is null
             ? EngineVersion.Unknown
             : new EngineVersion(build.MajorVersion, build.MinorVersion, build.PatchVersion);
-        var type = DetectType(rootPath, candidate.Source);
+        var type = DetectType(rootPath, candidate.Source, version);
         var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
         // Cached Epic entries may still carry a launcher product ID or a plugin name.
         // Use the installed build for these only. Registry IDs for custom builds are opaque.
@@ -169,12 +169,13 @@ public sealed class EngineInspector : IEngineInspector
         return issues;
     }
 
-    private static EngineInstallationType DetectType(string rootPath, string discoverySource)
+    private static EngineInstallationType DetectType(string rootPath, string discoverySource, EngineVersion version)
     {
         var isInstalled = File.Exists(Path.Combine(rootPath, "Engine", "Build", "InstalledBuild.txt"));
         if (isInstalled)
         {
-            return discoverySource.StartsWith("Epic", StringComparison.OrdinalIgnoreCase)
+            return discoverySource.StartsWith("Epic", StringComparison.OrdinalIgnoreCase) ||
+                   EpicInstallManifest.Matches(rootPath, version)
                 ? EngineInstallationType.EpicBinary
                 : EngineInstallationType.InstalledBuild;
         }

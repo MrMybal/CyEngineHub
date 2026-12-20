@@ -1,15 +1,11 @@
 using System.Runtime.InteropServices;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Platform;
-using Avalonia.Threading;
 using CyEngineHub.Desktop.Documentation;
 using Microsoft.Web.WebView2.Core;
 
 namespace CyEngineHub.Desktop.Views;
 
 /// <summary>Offline-only CyDoc host. No native bridge, authentication or network resources.</summary>
-public sealed class DocumentationWebView : NativeControlHost, IDisposable
+public sealed class DocumentationWebView : SdlWebView, IDisposable
 {
     private readonly DocumentationLocation _location;
     private readonly string _profile;
@@ -19,8 +15,7 @@ public sealed class DocumentationWebView : NativeControlHost, IDisposable
     private bool _disposed;
     public DocumentationWebView(DocumentationLocation location, Uri uri, string profile)
     {
-        _location = location; _uri = uri; _profile = profile; Focusable = true;
-        SizeChanged += (_, _) => Dispatcher.UIThread.Post(UpdateBounds);
+        _location = location; _uri = uri; _profile = profile;
     }
     public event EventHandler<string>? Failed;
     public event EventHandler<Uri>? ExternalLinkRequested;
@@ -34,18 +29,17 @@ public sealed class DocumentationWebView : NativeControlHost, IDisposable
     }
     public void GoBack() { if (Browser?.CanGoBack == true) Browser.GoBack(); }
     public void GoForward() { if (Browser?.CanGoForward == true) Browser.GoForward(); }
-    protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
+    internal override nint Attach(nint parent)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Use the local-browser fallback on this platform.");
-        _handle = NativeMethods.CreateWindowEx(0, "static", "", 0x56010000, 0, 0, 1, 1, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        _handle = NativeMethods.CreateWindowEx(0, "static", "", 0x56010000, 0, 0, 1, 1, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (_handle == IntPtr.Zero) throw new InvalidOperationException("Cannot create the documentation view.");
-        var handle = _handle; Dispatcher.UIThread.Post(() => _ = InitializeAsync(handle));
-        return new PlatformHandle(handle, "HWND");
+        var handle = _handle; UiDispatcher.UIThread.Post(() => _ = InitializeAsync(handle));
+        return handle;
     }
-    protected override void DestroyNativeControlCore(IPlatformHandle control)
-    { Stop(); if (OperatingSystem.IsWindows()) NativeMethods.DestroyWindow(control.Handle); _handle = IntPtr.Zero; }
-    protected override void OnGotFocus(FocusChangedEventArgs e)
-    { base.OnGotFocus(e); _controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); }
+    internal override void Detach()
+    { Stop(); if (OperatingSystem.IsWindows()) NativeMethods.DestroyWindow(_handle); _handle = IntPtr.Zero; }
+
     private async Task InitializeAsync(IntPtr handle)
     {
         try
@@ -64,7 +58,7 @@ public sealed class DocumentationWebView : NativeControlHost, IDisposable
                 if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) && _location.AllowsResource(uri)) return;
                 args.Cancel = true;
                 if (args.IsUserInitiated && Uri.TryCreate(args.Uri, UriKind.Absolute, out uri) && uri.Scheme == "https" && uri.UserInfo.Length == 0)
-                    Dispatcher.UIThread.Post(() => ExternalLinkRequested?.Invoke(this, uri));
+                    UiDispatcher.UIThread.Post(() => ExternalLinkRequested?.Invoke(this, uri));
             };
             web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             web.WebResourceRequested += (_, args) =>
@@ -76,7 +70,7 @@ public sealed class DocumentationWebView : NativeControlHost, IDisposable
             {
                 args.Handled = true;
                 if (args.IsUserInitiated && Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.UserInfo.Length == 0)
-                    Dispatcher.UIThread.Post(() => ExternalLinkRequested?.Invoke(this, uri));
+                    UiDispatcher.UIThread.Post(() => ExternalLinkRequested?.Invoke(this, uri));
             };
             web.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
             // Only CyDoc's user-initiated annotation/bookmark JSON exports can download.
@@ -91,14 +85,14 @@ public sealed class DocumentationWebView : NativeControlHost, IDisposable
             };
             web.SourceChanged += (_, _) => { if (Uri.TryCreate(web.Source, UriKind.Absolute, out var uri) && _location.AllowsResource(uri)) SourceChanged?.Invoke(this, uri); };
             web.NavigationCompleted += (_, args) => { if (args.IsSuccess) Ready?.Invoke(this, EventArgs.Empty); else Failed?.Invoke(this, "The local documentation could not be opened. Use Open in browser."); };
-            web.ProcessFailed += (_, _) => Dispatcher.UIThread.Post(() => Failed?.Invoke(this, "The documentation view stopped. Use Open in browser."));
+            web.ProcessFailed += (_, _) => UiDispatcher.UIThread.Post(() => Failed?.Invoke(this, "The documentation view stopped. Use Open in browser."));
             controller.AcceleratorKeyPressed += (_, args) => { if (args.VirtualKey == 0x70) args.Handled = true; };
             UpdateBounds(); controller.IsVisible = true; web.Navigate(_uri.AbsoluteUri);
         }
         catch (Exception error) when (error is WebView2RuntimeNotFoundException or COMException or InvalidOperationException or UnauthorizedAccessException)
-        { if (!_disposed) Dispatcher.UIThread.Post(() => Failed?.Invoke(this, "WebView2 is unavailable. Open the same offline manual in your browser; no download is required.")); }
+        { if (!_disposed) UiDispatcher.UIThread.Post(() => Failed?.Invoke(this, "WebView2 is unavailable. Open the same offline manual in your browser; no download is required.")); }
     }
-    private void UpdateBounds()
+    internal override void UpdateBounds()
     { if (_controller is not null && _handle != IntPtr.Zero && NativeMethods.GetClientRect(_handle, out var r)) _controller.Bounds = new(0, 0, Math.Max(1,r.Right), Math.Max(1,r.Bottom)); }
     private void Stop() { var controller = _controller; _controller = null; try { controller?.Close(); } catch (COMException) { } }
     public void Dispose() { if (_disposed) return; _disposed = true; Stop(); GC.SuppressFinalize(this); }

@@ -1,9 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Input;
-using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Platform.Storage;
 
 namespace CyEngineHub.Desktop.ViewModels;
 
@@ -121,13 +118,7 @@ public sealed partial class MainWindowViewModel
 
     private async Task AttachAssistantFilesAsync()
     {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } window }) return;
-        var files = await window.StorageProvider.OpenFilePickerAsync(new()
-        {
-            Title = "Joindre des fichiers à l’assistant",
-            AllowMultiple = true,
-        }).ConfigureAwait(true);
-        var paths = files.Select(file => file.TryGetLocalPath()).OfType<string>().ToArray();
+        var paths = await SdlPicker.SelectAsync(SdlApplication.Current?.MainWindow, folders: false, multiple: true, title: "Joindre des fichiers");
         if (paths.Length > 0 && GetAssistant() is var assistant && assistant != 0)
             AssistantStatus = Marshal.PtrToStringUTF8(AssistantNative.Attach(assistant, JsonSerializer.Serialize(paths))) ?? "";
     }

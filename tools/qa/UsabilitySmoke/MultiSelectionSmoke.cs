@@ -1,5 +1,3 @@
-using Avalonia.Controls;
-using Avalonia.Input;
 using CyEngineHub.Core.Settings;
 using CyEngineHub.Desktop.ImGui;
 using CyEngineHub.Desktop.ViewModels;
@@ -19,13 +17,13 @@ static partial class Program
             .OrderBy(key => ImGuiDiagnostics.ElementBounds(window, key).Y).ThenBy(key => ImGuiDiagnostics.ElementBounds(window, key).X).Take(3).ToArray();
         Check(bodies.Length == 3, "Catalog multi-selection fixture has three visible cards");
         await ImGuiDiagnostics.ClickAsync(window, bodies[0]);
-        await ImGuiDiagnostics.ClickAsync(window, bodies[1], modifiers: KeyModifiers.Control);
+        await ImGuiDiagnostics.ClickAsync(window, bodies[1], modifiers: KeyModifiers.Ctrl);
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-multi-control-check.png"));
         Check(ImGuiDiagnostics.Elements(window).Contains("selection/count/2"), "Control-click selects two catalog cards without opening a product");
         await ImGuiDiagnostics.ClickAsync(window, bodies[0]);
         await ImGuiDiagnostics.ClickAsync(window, bodies[2], modifiers: KeyModifiers.Shift);
         Check(ImGuiDiagnostics.Elements(window).Contains("selection/count/3"), "Shift-click selects the displayed contiguous card range");
-        await ImGuiDiagnostics.ClickAsync(window, bodies[1], modifiers: KeyModifiers.Control);
+        await ImGuiDiagnostics.ClickAsync(window, bodies[1], modifiers: KeyModifiers.Ctrl);
         Check(ImGuiDiagnostics.Elements(window).Contains("selection/count/2"), "Control-click removes only the clicked card from the group");
         await ImGuiDiagnostics.ClickAsync(window, bodies[0], rightButton: true);
         Check(ImGuiDiagnostics.Elements(window).Contains("item-context/count/2"), "Right-click on a selected card preserves its selected group");
@@ -84,7 +82,7 @@ static partial class Program
         var cards = ImGuiDiagnostics.Elements(window).Where(key => key.StartsWith("card/body/resource/", StringComparison.Ordinal))
             .OrderBy(key => ImGuiDiagnostics.ElementBounds(window, key).Y).ThenBy(key => ImGuiDiagnostics.ElementBounds(window, key).X).Take(3).ToArray();
         await ImGuiDiagnostics.ClickAsync(window, cards[0]);
-        await ImGuiDiagnostics.ClickAsync(window, cards[1], modifiers: KeyModifiers.Control);
+        await ImGuiDiagnostics.ClickAsync(window, cards[1], modifiers: KeyModifiers.Ctrl);
         Check(ImGuiDiagnostics.Elements(window).Contains("selection/count/2"), "Project cards support the same Control multi-selection");
         await ImGuiDiagnostics.ClickAsync(window, cards[0], rightButton: true);
         Check(ImGuiDiagnostics.Elements(window).Contains("item-context/count/2"), "Project card context menu retains the selected group");

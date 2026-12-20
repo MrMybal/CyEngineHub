@@ -53,10 +53,11 @@ The host checks the native ABI/revision/version before drawing.
 
 The OpenGL backend supports ImGui 1.92's dynamic RGBA32 font texture lifecycle
 (create, subrectangle updates, destroy), rather than the removed static font atlas
-upload. Avalonia continues to own native windows, input, clipboard and folder
-dialogs. Each host creates/destroys its own ImGui context; native view state and
-textures are released with that context. CyUI's context shutdown hook releases its
-theme/font state. Theme preferences propagate to secondary browser chrome.
+upload. SDL3 creates a desktop OpenGL 3.3 core context for each window and
+handles events, the clipboard, native file dialogs and the Windows tray.
+The UI thread pumps SDL events and posted continuations before rendering each
+visible window. CyUI releases fonts and theme state with its ImGui context.
+The active layouts live in `src/CyEngineHub.Desktop/ImGui/Layouts`.
 
 ## Reproducible build
 
@@ -139,9 +140,8 @@ repository reference. Do not include dependency `.git` directories or build cach
   remove required older-engine support. No second ImGui instance or unofficial
   CyUI copy has been added to Unreal. The app migration does not claim to port
   that Slate plugin; this remains a separate compatibility gap.
-- `--classic` remains the existing Avalonia diagnostic fallback, not the default
-  CyUI frontend. WebView2 content remains a native child surface; its authentication
-  and navigation services are unchanged. No unused Web module is linked.
+- On Windows, WebView2 renders web content inside a child of the SDL window.
+  CyUI draws the navigation, status and download controls above the child.
 
 ## Validation (Windows x64)
 

@@ -6,7 +6,7 @@ using System.Runtime.Versioning;
 namespace CyEngineHub.Desktop;
 
 // CyInstaller 0.1.0 posts WM_CLOSE to every unowned window of its caller,
-// including Avalonia's hidden dispatcher window. Keep that infrastructure alive
+// including hidden SDL helper windows. Keep that infrastructure alive
 // until the main window has saved work and completed its normal shutdown.
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsUpdateCloseFilter : IDisposable

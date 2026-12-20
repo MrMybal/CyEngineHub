@@ -29,20 +29,32 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
     internal long PatchChunkCacheBytes { get; set; } = 64L << 20;
     internal Func<string, long> PatchFreeSpace { get; set; } = target => new DriveInfo(Path.GetPathRoot(target)!).AvailableFreeSpace;
 
-    internal static EpicManifestFile[] SelectPatchFiles(string target, EpicDownloadManifest manifest, EpicDownloadManifest? installed)
+    internal static EpicManifestFile[] SelectPatchFiles(string target, EpicDownloadManifest manifest, EpicDownloadManifest? installed, CancellationToken token = default)
     {
         // Epic's explicit tags are authoritative. A core Linux helper or Android header
         // is NOT evidence that the optional Linux/Android SDK was installed.
         var profile = installed ?? manifest;
-        var tags = profile.Files.Where(file => file.InstallTags.Count == 1)
-            .GroupBy(file => file.InstallTags[0], StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Any(file => File.Exists(GetSafeDestination(target, file.RelativePath))))
-            .Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in profile.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            if (file.InstallTags.Count == 1 && !tags.Contains(file.InstallTags[0]) &&
+                File.Exists(GetSafeDestination(target, file.RelativePath))) tags.Add(file.InstallTags[0]);
+        }
         var tagged = manifest.Files.Any(file => file.InstallTags.Count > 0);
         string[] legacyOptional = ["source", "metahuman", "symbols", "android", "ios", "linux", "mac"];
-        return manifest.Files.Where(file => File.Exists(GetSafeDestination(target, file.RelativePath)) ||
-            (tagged ? file.InstallTags.Count == 0 || file.InstallTags.Any(tags.Contains) :
-                !legacyOptional.Any(component => MatchesComponent(file, component)))).ToArray();
+        var selected = new List<EpicManifestFile>(manifest.Files.Count);
+        foreach (var file in manifest.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            // The verification pass will check every required file. Only probe optional
+            // files here when existence itself determines whether they must be included.
+            var required = tagged ? file.InstallTags.Count == 0 || file.InstallTags.Any(tags.Contains) :
+                !legacyOptional.Any(component => MatchesComponent(file, component));
+            var path = GetSafeDestination(target, file.RelativePath);
+            if (required || File.Exists(path)) selected.Add(file);
+        }
+        return selected.ToArray();
     }
 
     private static async Task<EpicDownloadManifest?> ReadInstalledPatchManifestAsync(string target, CancellationToken token)

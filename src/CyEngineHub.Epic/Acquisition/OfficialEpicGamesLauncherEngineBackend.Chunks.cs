@@ -22,7 +22,7 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
     private sealed class ChunkProgressAdapter(IProgress<EpicBinaryEngineDownloadProgress> progress) : IProgress<DirectFabDownloadProgress>
     {
         public void Report(DirectFabDownloadProgress value) => progress.Report(new(value.Fraction, value.Message,
-            value.DownloadedBytes, value.TotalBytes) { CachedBytes = value.CachedBytes });
+            value.DownloadedBytes, value.TotalBytes) { CachedBytes = value.CachedBytes, IsTransferring = true });
     }
 
     private static void RejectReparsePoint(string path)

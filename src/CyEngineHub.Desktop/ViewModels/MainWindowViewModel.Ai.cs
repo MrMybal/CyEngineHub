@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Windows.Input;
-using Avalonia.Threading;
 using CyEngineHub.Core.Ai;
 
 namespace CyEngineHub.Desktop.ViewModels;
@@ -177,7 +176,7 @@ public sealed partial class MainWindowViewModel
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception exception)
             {
-                Dispatcher.UIThread.Post(() =>
+                UiDispatcher.UIThread.Post(() =>
                 {
                     if (!token.IsCancellationRequested) McpStatus = "MCP HTTP actif · proxy stdio indisponible · " + exception.Message;
                 });
@@ -319,7 +318,7 @@ public sealed partial class MainWindowViewModel
 
         public async Task<HubAiDownloadEstimate> EstimateDownloadAsync(string assetId, string source, string variantId, CancellationToken cancellationToken)
         {
-            var asset = await Dispatcher.UIThread.InvokeAsync(() =>
+            var asset = await UiDispatcher.UIThread.InvokeAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!CanRead || !owner.IsMarketplaceAvailable(source)) throw new InvalidOperationException("Connexion ou marketplace désactivée.");
@@ -338,7 +337,7 @@ public sealed partial class MainWindowViewModel
             { return new(assetId, source, variantId, null, null, null, "unknown: manifest unavailable; reconnect or retry"); }
         }
         public async Task<HubMcpOptions> GetOptionsAsync(CancellationToken cancellationToken) =>
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            await UiDispatcher.UIThread.InvokeAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!CanRead) throw new InvalidOperationException("Connection disabled.");
@@ -348,7 +347,7 @@ public sealed partial class MainWindowViewModel
         {
             // Catalogs are hydrated from the marketplace disk caches by the hub.
             // MCP reads metadata only: never create cards or load thumbnail bitmaps here.
-            var cached = await Dispatcher.UIThread.InvokeAsync(() =>
+            var cached = await UiDispatcher.UIThread.InvokeAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!CanRead) throw new InvalidOperationException("Connection disabled.");
@@ -358,7 +357,7 @@ public sealed partial class MainWindowViewModel
                     Availability: availability);
             });
             if (cached.Assets is not null) return cached.Assets;
-            var snapshot = await Dispatcher.UIThread.InvokeAsync(() =>
+            var snapshot = await UiDispatcher.UIThread.InvokeAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!CanRead) throw new InvalidOperationException("Connection disabled.");
@@ -390,7 +389,7 @@ public sealed partial class MainWindowViewModel
                     new HubAiAsset(item.Id, item.MarketplaceId, item.Name, item.Notes, [item.AssetKind], [], [item.FilePath])));
                 return result;
             }, cancellationToken).ConfigureAwait(false);
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            await UiDispatcher.UIThread.InvokeAsync(() =>
             {
                 _cachedAssets = assets;
                 _cachedAvailability = cached.Availability;
@@ -400,7 +399,7 @@ public sealed partial class MainWindowViewModel
         }
 
         public async Task<IReadOnlyList<HubAiTarget>> GetTargetsAsync(CancellationToken cancellationToken) =>
-            await Dispatcher.UIThread.InvokeAsync<IReadOnlyList<HubAiTarget>>(() =>
+            await UiDispatcher.UIThread.InvokeAsync<IReadOnlyList<HubAiTarget>>(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 return owner.Projects.Select(item => new HubAiTarget("project:" + item.Project.Id, item.Name, item.EngineLabel, "project"))
@@ -416,7 +415,7 @@ public sealed partial class MainWindowViewModel
         }
 
         public async Task<object> ProposeAsync(HubAiProposal proposal, CancellationToken cancellationToken) =>
-            await Dispatcher.UIThread.InvokeAsync<object>(async () =>
+            await UiDispatcher.UIThread.InvokeAsync<object>(async () =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!owner.McpEnabled) throw new InvalidOperationException("MCP disabled.");
@@ -477,7 +476,7 @@ public sealed partial class MainWindowViewModel
                 return new { proposal.Id, status = "pending_human_approval", review = "CyEngineHub > Paramètres > IA / MCP. No files changed, nothing downloaded/installed." };
             });
 
-        public async Task<object> GetProposalsAsync(CancellationToken cancellationToken) => await Dispatcher.UIThread.InvokeAsync<object>(() =>
+        public async Task<object> GetProposalsAsync(CancellationToken cancellationToken) => await UiDispatcher.UIThread.InvokeAsync<object>(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             return owner.AiProposals.Select(item => new { item.Proposal.Id, item.Proposal.Action, item.Proposal.AssetId, item.Proposal.Source, item.Status, taskIds = item.TaskIds.ToArray() }).ToArray();

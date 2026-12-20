@@ -5,7 +5,7 @@ description: Apply an official Unreal patch and understand its disk requirements
 section: Engines and projects
 parent: engines
 order: 3
-revision: 3
+revision: 5
 kind: guide
 previous: engines
 next: engines
@@ -14,11 +14,22 @@ next: engines
 
 Engine patches are separate from [CyEngineHub application updates](doc:app-updates). Official Epic installations use Epic distribution metadata; source/Git engines must use their repository workflow. A newer revision label is not proof that a patch was installed.
 
+## Add components to multiple engines {#queue-engine-components}
+
+1. Close the editor for the target installation. Open its page in **Engines**, then choose **Installation options → Edit**.
+2. Select the components and choose **Add to queue**. You can immediately repeat these steps for another engine.
+3. Track transfers in **Downloads**. The limit in **Settings → Downloads** applies across Unreal engines, components, Fab and Megascans. You can queue different engines in parallel. Each installation can have one queued or running change at a time.
+4. When the last block arrives, the operation moves to **Actions**. Its download slot becomes available immediately, even while the files wait for disk capacity. Each phase has its own percentage. Wait for installation to finish before reopening the editor.
+
+The hub permits two simultaneous installations per local disk and four in total. A patch can fetch additional blocks while preparing file differences. It releases its download slot before applying the changes to the engine.
+
+If an operation fails, read the red error message in the queue. Right-click it to copy the details. Choose **Resume** to retry the same selection using verified cached data. After restarting the hub, select the components again to reuse that cache.
+
 ## Apply a patch {#apply-a-patch}
 
 1. Authenticate Epic/Fab, open the exact engine sheet and check the official revision. Use the context-menu update action or the sheet button when a newer revision is available.
 2. Close editors and compilers using that installation. Verify the displayed existing directory, not a second installation path.
-3. Confirm the operation. Follow Actions and the patch plan in the engine sheet.
+3. Confirm the operation. Track the transfer in **Downloads**, then the installation in **Actions**. Review the patch plan on the engine page.
 4. After success, refresh discovery and check Build.version/the engine version. Reopen the editor only after the task finishes.
 
 ```diagram

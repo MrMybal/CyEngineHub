@@ -170,11 +170,12 @@ internal sealed unsafe partial class ImGuiWorkspace
         if (vm.IsSettingsDownloadsSelected)
         {
             Gui.TextUnformatted("TÉLÉCHARGEMENTS · FILE GLOBALE");
-            SettingNumber(vm, "DownloadConcurrency", "Nombre maximal de packs simultanés (Fab et Megascans, limite partagée)", vm.DownloadConcurrency, 1, 16);
+            SettingNumber(vm, "DownloadConcurrency", "Téléchargements simultanés (Unreal, Fab et Megascans)", vm.DownloadConcurrency, 1, 16);
             var resume = vm.ResumeDownloadsOnStartup;
             if (Gui.Checkbox("Reprendre au lancement", ref resume)) Set(vm, "{Binding ResumeDownloadsOnStartup}", resume);
             Record("check/ResumeDownloadsOnStartup");
-            Gui.TextWrapped("Réglages de connexion : Marketplaces → Fab / Megascans. Pour les moteurs : Unreal Engine → Téléchargement des moteurs.");
+            Gui.TextWrapped("Les moteurs et les composants partagent la file avec Fab et Megascans. La préparation et l’installation passent dans Actions et libèrent une place de téléchargement.");
+            Gui.TextWrapped("Réglez les connexions par transfert dans Marketplaces → Fab / Megascans ou Unreal Engine → Téléchargement des moteurs.");
             ActionButton(vm, "Enregistrer", "SaveDownloadQueueSettingsCommand", true);
             ActionButton(vm, "Reprendre / réessayer les échecs", "ResumeDownloadQueueCommand");
             Gui.TextWrapped(vm.DownloadQueueStatus);

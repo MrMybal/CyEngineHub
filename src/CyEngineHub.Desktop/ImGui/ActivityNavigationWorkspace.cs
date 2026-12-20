@@ -13,6 +13,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         var id = downloads ? "downloads" : "actions";
         var running = downloads ? vm.RunningDownloads : vm.RunningActions;
         var queued = downloads ? vm.QueuedDownloads : vm.QueuedActions;
+        var failed = downloads ? vm.FailedDownloads : vm.FailedActions;
         if (Gui.Selectable("###activity-" + id, downloads ? vm.IsTasksNavigationActive : vm.IsActionsNavigationActive,
             ImGuiSelectableFlags.None, new(0, 39 * UiScale)))
             Execute(vm, downloads ? "{Binding ShowTasksCommand}" : "{Binding ShowActionsCommand}");
@@ -29,6 +30,13 @@ internal sealed unsafe partial class ImGuiWorkspace
         }
         else draw.AddTriangleFilled(icon + new Vector2(-3, -5) * UiScale, icon + new Vector2(-3, 5) * UiScale, icon + new Vector2(5, 0) * UiScale, color);
         draw.AddText(min + new Vector2(22 * UiScale, 1), color, label);
+        if (failed > 0)
+        {
+            var badge = failed == 1 ? "1 échec" : $"{failed} échecs";
+            draw.AddText(Gui.GetFont(), Gui.GetFontSize() * .85f,
+                new Vector2(Gui.GetItemRectMax().X - Gui.CalcTextSize(badge).X * .85f - 8 * UiScale, min.Y + 2 * UiScale),
+                Gui.ColorConvertFloat4ToU32(ImGuiTheme.Error), badge);
+        }
         var baseline = min + new Vector2(8, 29) * UiScale;
         draw.AddCircleFilled(baseline, 3 * UiScale, Gui.ColorConvertFloat4ToU32(running > 0 ? ImGuiTheme.Success : ImGuiTheme.Muted));
         draw.AddText(Gui.GetFont(), Gui.GetFontSize() * .8f, baseline + new Vector2(7, -7) * UiScale, color, running + " en cours");
@@ -38,6 +46,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         draw.AddText(Gui.GetFont(), Gui.GetFontSize() * .8f, wait + new Vector2(8, -7) * UiScale, color, queued + " attente");
         Record("nav-count/" + id + "/running/" + running);
         Record("nav-count/" + id + "/queued/" + queued);
-        if (Gui.IsItemHovered()) Gui.SetTooltip($"{label} : {running} en cours · {queued} en attente");
+        Record("nav-count/" + id + "/failed/" + failed);
+        if (Gui.IsItemHovered()) Gui.SetTooltip($"{label} · {running} en cours · {queued} en attente · {failed} en échec");
     }
 }

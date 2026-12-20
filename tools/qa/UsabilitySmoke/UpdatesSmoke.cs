@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Avalonia.Controls;
 using CyEngineHub.Core.Settings;
 using CyEngineHub.Desktop.ImGui;
 using CyEngineHub.Desktop.ViewModels;
@@ -22,9 +21,22 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "action/CancelOfficialEngineUpdateCommand");
         Check(!vm.IsEngineUpdateConfirmationVisible && EngineBackend.UpdateCalls == 0, "Cancel leaves the engine untouched");
         await ImGuiDiagnostics.ClickAsync(window, "action/RequestOfficialEngineUpdateCommand");
-        await ImGuiDiagnostics.ClickAsync(window, "action/ConfirmOfficialEngineUpdateCommand");
-        for (var n = 0; n < 30 && EngineBackend.UpdateCalls == 0; n++) await Task.Delay(50);
-        Check(EngineBackend.UpdateCalls == 1, "Confirmation invokes the update backend, not a second engine download");
+        var verification = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        EngineBackend.VerificationGate = verification.Task;
+        try
+        {
+            await ImGuiDiagnostics.ClickAsync(window, "action/ConfirmOfficialEngineUpdateCommand");
+            await WaitFor(() => vm.Tasks.Any(row => row.IsRunning && row.Status == "Vérification locale"));
+            Check(EngineBackend.UpdateCalls == 1, "Confirmation invokes the update backend, not a second engine download");
+            vm.ShowTasksCommand.Execute(null);
+            await ImGuiDiagnostics.FramesAsync(window, 4);
+            var scan = vm.VisibleActivityTasks.Single(row => row.Status == "Vérification locale");
+            Check(scan.ProgressPercent is > 94.3 and < 94.4 && scan.Message.Contains("301 061/319 154"),
+                "Local engine verification displays 94.3 percent for 301061 of 319154 files");
+            await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "engine-patch-verification.png"));
+            engine.OpenDetailsCommand.Execute(null);
+        }
+        finally { EngineBackend.VerificationGate = null; verification.TrySetResult(); }
         for (var n = 0; n < 30 && !vm.StatusMessage.StartsWith("Échec", StringComparison.Ordinal); n++) await Task.Delay(50);
         Check(vm.StatusMessage.Contains("Fixture update blocked"), "Update failures are shown without pretending the engine was updated");
         await ImGuiDiagnostics.FramesAsync(window, 4);

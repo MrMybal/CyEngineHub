@@ -2,135 +2,92 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Media;
-using Avalonia.OpenGL;
-using Avalonia.OpenGL.Controls;
-using Avalonia.Threading;
 using CyEngineHub.Desktop.ViewModels;
 using Hexa.NET.ImGui;
+using SDL3;
 using Silk.NET.OpenGLES;
 using Gui = Hexa.NET.ImGui.ImGui;
 
 namespace CyEngineHub.Desktop.ImGui;
 
-// The border owns a real, transparent hit-test surface. The GPU visual is not
-// relied upon for input hit testing; that is independent of its drawing backend.
-internal sealed class ImGuiHost : Border
+internal sealed class ImGuiHost(string layout, Action<string>? nativeAction = null)
 {
-    internal ImGuiSurface Surface { get; }
-    public ImGuiHost(string layout, Action<string>? nativeAction = null)
+    internal ImGuiSurface Surface { get; } = new(layout, nativeAction);
+
+    internal void Process(SDL.Event e, float scale)
     {
-        Background = Brushes.Transparent;
-        Focusable = true;
-        ClipToBounds = true;
-        Surface = new ImGuiSurface(layout, nativeAction);
-        Child = Surface;
-        DataContextChanged += (_, _) => Surface.Model = DataContext;
-        PointerMoved += (_, args) => MousePosition(args);
-        PointerPressed += (_, args) =>
+        switch ((SDL.EventType)e.Type)
         {
-            Focus(); MousePosition(args);
-            var point = args.GetCurrentPoint(this);
-            var button = Button(point.Properties.PointerUpdateKind);
-            if (button >= 0) Surface.Input(io => io.AddMouseButtonEvent(button, true));
-            args.Pointer.Capture(this);
-            args.Handled = true;
-        };
-        PointerReleased += (_, args) =>
-        {
-            MousePosition(args);
-            var button = Button(args.GetCurrentPoint(this).Properties.PointerUpdateKind);
-            if (button >= 0) Surface.Input(io => io.AddMouseButtonEvent(button, false));
-            args.Pointer.Capture(null);
-            args.Handled = true;
-        };
-        PointerCaptureLost += (_, _) => ReleaseButtons();
-        PointerWheelChanged += (_, args) =>
-        {
-            var delta = args.Delta;
-            MousePosition(args);
-            Surface.Input(io => io.AddMouseWheelEvent((float)delta.X, (float)delta.Y));
-            args.Handled = true;
-        };
-        KeyDown += (_, args) => Key(args, true);
-        KeyUp += (_, args) => Key(args, false);
-        TextInput += (_, args) =>
-        {
-            var text = args.Text;
-            if (!string.IsNullOrEmpty(text)) Surface.Input(io => io.AddInputCharactersUTF8(text));
-            args.Handled = true;
-        };
-        GotFocus += (_, _) => Surface.Input(io => io.AddFocusEvent(true));
-        LostFocus += (_, _) => { ReleaseButtons(); Surface.Input(io => io.AddFocusEvent(false)); };
+            case SDL.EventType.WindowFocusLost:
+                Surface.Input(io => { io.AddFocusEvent(false); for (var n = 0; n < 5; n++) io.AddMouseButtonEvent(n, false); });
+                break;
+            case SDL.EventType.WindowFocusGained: Surface.Input(io => io.AddFocusEvent(true)); break;
+            case SDL.EventType.WindowMouseLeave:
+                Surface.Input(io => io.AddMousePosEvent(-float.MaxValue, -float.MaxValue)); break;
+            case SDL.EventType.MouseMotion:
+                Surface.Input(io => io.AddMousePosEvent(e.Motion.X / scale, e.Motion.Y / scale)); break;
+            case SDL.EventType.MouseButtonDown:
+            case SDL.EventType.MouseButtonUp:
+                var index = e.Button.Button switch { 1 => 0, 3 => 1, 2 => 2, 4 => 3, 5 => 4, _ => -1 };
+                if (index >= 0) Surface.Input(io => { io.AddMousePosEvent(e.Button.X / scale, e.Button.Y / scale); io.AddMouseButtonEvent(index, e.Button.Down); });
+                break;
+            case SDL.EventType.MouseWheel:
+                var direction = (int)e.Wheel.Direction == 1 ? -1 : 1;
+                Surface.Input(io => io.AddMouseWheelEvent(direction * e.Wheel.X, direction * e.Wheel.Y));
+                break;
+            case SDL.EventType.TextInput:
+                var text = Marshal.PtrToStringUTF8(e.Text.Text);
+                if (!string.IsNullOrEmpty(text)) Surface.Input(io => io.AddInputCharactersUTF8(text));
+                break;
+            case SDL.EventType.KeyDown:
+            case SDL.EventType.KeyUp:
+                if (!e.Key.Repeat) SendKey(e.Key.Key, e.Key.Mod, e.Key.Down);
+                break;
+        }
     }
-    private static int Button(PointerUpdateKind kind) => kind switch
+
+    internal void SendKey(SDL.Keycode code, SDL.Keymod mods, bool down)
     {
-        PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.LeftButtonReleased => 0,
-        PointerUpdateKind.RightButtonPressed or PointerUpdateKind.RightButtonReleased => 1,
-        PointerUpdateKind.MiddleButtonPressed or PointerUpdateKind.MiddleButtonReleased => 2,
-        _ => -1,
-    };
-    private void ReleaseButtons() => Surface.Input(io =>
-    { io.AddMouseButtonEvent(0, false); io.AddMouseButtonEvent(1, false); io.AddMouseButtonEvent(2, false); });
-    private void MousePosition(PointerEventArgs args)
-    {
-        var position = args.GetPosition(this);
-        Surface.Input(io => io.AddMousePosEvent((float)position.X, (float)position.Y));
-    }
-    private void Key(KeyEventArgs args, bool down)
-    {
-        var key = MapKey(args.Key); var mods = args.KeyModifiers;
+        var key = MapKey(code);
         Surface.Input(io =>
         {
-            io.AddKeyEvent(ImGuiKey.ModCtrl, mods.HasFlag(KeyModifiers.Control));
-            io.AddKeyEvent(ImGuiKey.ModShift, mods.HasFlag(KeyModifiers.Shift));
-            io.AddKeyEvent(ImGuiKey.ModAlt, mods.HasFlag(KeyModifiers.Alt));
-            io.AddKeyEvent(ImGuiKey.ModSuper, mods.HasFlag(KeyModifiers.Meta));
+            io.AddKeyEvent(ImGuiKey.ModCtrl, (mods & SDL.Keymod.Ctrl) != 0);
+            io.AddKeyEvent(ImGuiKey.ModShift, (mods & SDL.Keymod.Shift) != 0);
+            io.AddKeyEvent(ImGuiKey.ModAlt, (mods & SDL.Keymod.Alt) != 0);
+            io.AddKeyEvent(ImGuiKey.ModSuper, (mods & SDL.Keymod.GUI) != 0);
             if (key != ImGuiKey.None) io.AddKeyEvent(key, down);
         });
-        // Win32 suppresses WM_CHAR after a handled KeyDown. Printable keys must
-        // reach TextInput (keyboard layout, dead keys and AltGr included).
-        var shortcut = mods.HasFlag(KeyModifiers.Control) && !mods.HasFlag(KeyModifiers.Alt) &&
-            args.Key is Avalonia.Input.Key.A or Avalonia.Input.Key.C or Avalonia.Input.Key.V or
-                Avalonia.Input.Key.X or Avalonia.Input.Key.Y or Avalonia.Input.Key.Z;
-        args.Handled = shortcut || args.Key is Avalonia.Input.Key.Tab or Avalonia.Input.Key.Left or Avalonia.Input.Key.Right or
-            Avalonia.Input.Key.Up or Avalonia.Input.Key.Down or Avalonia.Input.Key.PageUp or Avalonia.Input.Key.PageDown or
-            Avalonia.Input.Key.Home or Avalonia.Input.Key.End or Avalonia.Input.Key.Delete or Avalonia.Input.Key.Back or
-            Avalonia.Input.Key.Enter or Avalonia.Input.Key.Escape;
     }
-    internal static ImGuiKey MapKey(Key key)
+    internal static ImGuiKey MapKey(SDL.Keycode key)
     {
-        if (key is >= Avalonia.Input.Key.A and <= Avalonia.Input.Key.Z) return ImGuiKey.A + (key - Avalonia.Input.Key.A);
-        if (key is >= Avalonia.Input.Key.D0 and <= Avalonia.Input.Key.D9) return ImGuiKey.Key0 + (key - Avalonia.Input.Key.D0);
-        if (key is >= Avalonia.Input.Key.F1 and <= Avalonia.Input.Key.F12) return ImGuiKey.F1 + (key - Avalonia.Input.Key.F1);
+        if (key is >= SDL.Keycode.A and <= SDL.Keycode.Z) return ImGuiKey.A + (int)(key - SDL.Keycode.A);
+        if (key is >= SDL.Keycode.Alpha0 and <= SDL.Keycode.Alpha9) return ImGuiKey.Key0 + (int)(key - SDL.Keycode.Alpha0);
+        if (key is >= SDL.Keycode.F1 and <= SDL.Keycode.F12) return ImGuiKey.F1 + (int)(key - SDL.Keycode.F1);
         return key switch
         {
-            Avalonia.Input.Key.Tab => ImGuiKey.Tab, Avalonia.Input.Key.Left => ImGuiKey.LeftArrow, Avalonia.Input.Key.Right => ImGuiKey.RightArrow,
-            Avalonia.Input.Key.Up => ImGuiKey.UpArrow, Avalonia.Input.Key.Down => ImGuiKey.DownArrow,
-            Avalonia.Input.Key.PageUp => ImGuiKey.PageUp, Avalonia.Input.Key.PageDown => ImGuiKey.PageDown,
-            Avalonia.Input.Key.Home => ImGuiKey.Home, Avalonia.Input.Key.End => ImGuiKey.End,
-            Avalonia.Input.Key.Delete => ImGuiKey.Delete, Avalonia.Input.Key.Back => ImGuiKey.Backspace,
-            Avalonia.Input.Key.Insert => ImGuiKey.Insert, Avalonia.Input.Key.Space => ImGuiKey.Space,
-            Avalonia.Input.Key.Enter => ImGuiKey.Enter, Avalonia.Input.Key.Escape => ImGuiKey.Escape,
-            Avalonia.Input.Key.LeftCtrl => ImGuiKey.LeftCtrl, Avalonia.Input.Key.RightCtrl => ImGuiKey.RightCtrl,
-            Avalonia.Input.Key.LeftShift => ImGuiKey.LeftShift, Avalonia.Input.Key.RightShift => ImGuiKey.RightShift,
-            Avalonia.Input.Key.LeftAlt => ImGuiKey.LeftAlt, Avalonia.Input.Key.RightAlt => ImGuiKey.RightAlt,
+            SDL.Keycode.Tab => ImGuiKey.Tab, SDL.Keycode.Left => ImGuiKey.LeftArrow, SDL.Keycode.Right => ImGuiKey.RightArrow,
+            SDL.Keycode.Up => ImGuiKey.UpArrow, SDL.Keycode.Down => ImGuiKey.DownArrow,
+            SDL.Keycode.Pageup => ImGuiKey.PageUp, SDL.Keycode.Pagedown => ImGuiKey.PageDown,
+            SDL.Keycode.Home => ImGuiKey.Home, SDL.Keycode.End => ImGuiKey.End,
+            SDL.Keycode.Delete => ImGuiKey.Delete, SDL.Keycode.Backspace => ImGuiKey.Backspace,
+            SDL.Keycode.Insert => ImGuiKey.Insert, SDL.Keycode.Space => ImGuiKey.Space,
+            SDL.Keycode.Return or SDL.Keycode.KpEnter => ImGuiKey.Enter, SDL.Keycode.Escape => ImGuiKey.Escape,
+            SDL.Keycode.LCtrl => ImGuiKey.LeftCtrl, SDL.Keycode.RCtrl => ImGuiKey.RightCtrl,
+            SDL.Keycode.LShift => ImGuiKey.LeftShift, SDL.Keycode.RShift => ImGuiKey.RightShift,
+            SDL.Keycode.LAlt => ImGuiKey.LeftAlt, SDL.Keycode.RAlt => ImGuiKey.RightAlt,
             _ => ImGuiKey.None,
         };
     }
 }
 
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "GL resources are released with their native context in OnOpenGlDeinit.")]
-internal sealed unsafe class ImGuiSurface : OpenGlControlBase
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "GL resources are released with their native context in Release.")]
+internal sealed unsafe class ImGuiSurface
 {
     private readonly string _layout;
     private readonly Action<string>? _nativeAction;
     private readonly ConcurrentQueue<Action<ImGuiIOPtr>> _input = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly DispatcherTimer _timer;
+    private long _nextFrame;
     private ImGuiGlRenderer? _renderer;
     private ImGuiWorkspace? _workspace;
     private ImGuiClipboard? _clipboard;
@@ -139,7 +96,6 @@ internal sealed unsafe class ImGuiSurface : OpenGlControlBase
     private long _lastInput;
     internal object? Model { get; set; }
     internal ImGuiWorkspace? Workspace => _workspace;
-    internal Control? NativeSource { get; set; }
     internal List<string> DrawnBrowserText { get; } = [];
     internal Dictionary<string, Vector4> NativeElements { get; } = new(StringComparer.Ordinal);
     internal Action? CustomDraw { get; set; }
@@ -152,19 +108,16 @@ internal sealed unsafe class ImGuiSurface : OpenGlControlBase
     public ImGuiSurface(string layout, Action<string>? nativeAction)
     {
         _layout = layout; _nativeAction = nativeAction;
-        IsHitTestVisible = false;
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Background, (_, _) =>
-        {
-            if (TopLevel.GetTopLevel(this) is Window { IsVisible: false } or Window { WindowState: WindowState.Minimized }) return;
-            _timer!.Interval = TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastInput < 1600 ? 16 : 100);
-            RequestNextFrameRendering();
-        });
-        AttachedToVisualTree += (_, _) => _timer.Start();
-        DetachedFromVisualTree += (_, _) => _timer.Stop();
     }
+    internal void Invalidate() => _nextFrame = 0;
+    internal bool Due(long now) => now >= _nextFrame;
     internal void Input(Action<ImGuiIOPtr> input)
-    { _input.Enqueue(input); _lastInput = Environment.TickCount64; RequestNextFrameRendering(); }
-    protected override unsafe void OnOpenGlInit(GlInterface gl)
+    {
+        _input.Enqueue(input);
+        _lastInput = Environment.TickCount64;
+        Invalidate();
+    }
+    internal void Initialize()
     {
         _context = Gui.CreateContext(); Gui.SetCurrentContext(_context);
         var io = Gui.GetIO(); io.Handle->IniFilename = null; io.Handle->LogFilename = null;
@@ -173,20 +126,19 @@ internal sealed unsafe class ImGuiSurface : OpenGlControlBase
         ImGuiTheme.Apply();
         io.BackendFlags |= ImGuiBackendFlags.RendererHasTextures;
         CyUiNative.LoadFonts();
-        _clipboard = new ImGuiClipboard(TopLevel.GetTopLevel(this)?.TryGetPlatformHandle()?.Handle ?? 0);
-        _renderer = new ImGuiGlRenderer(GL.GetApi(gl.GetProcAddress));
+        _clipboard = new ImGuiClipboard();
+        _renderer = new ImGuiGlRenderer(GL.GetApi(SDL.GLGetProcAddress));
         if (CustomDraw is null) _workspace = new ImGuiWorkspace(_layout, _renderer.Image, _nativeAction);
     }
-    protected override void OnOpenGlRender(GlInterface gl, int fb)
+    internal void Render(int width, int height, int pixelWidth, int pixelHeight)
     {
-        if (_renderer is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
-        using var saved = new GlState(_renderer.Api);
+        if (_renderer is null) return;
+        _nextFrame = Environment.TickCount64 + (Environment.TickCount64 - _lastInput < 1600 ? 16 : 80);
         Gui.SetCurrentContext(_context);
         var io = Gui.GetIO(); var now = _clock.Elapsed.TotalSeconds;
         io.DeltaTime = (float)Math.Clamp(now - _previous, .001, .2); _previous = now;
-        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        io.DisplaySize = new((float)Bounds.Width, (float)Bounds.Height);
-        io.DisplayFramebufferScale = new((float)scale);
+        io.DisplaySize = new(width, height);
+        io.DisplayFramebufferScale = new((float)pixelWidth / width, (float)pixelHeight / height);
         while (_input.TryDequeue(out var input)) input(io);
         _renderer.BeginFrame();
         if (Model is MainWindowViewModel preferences) ImGuiTheme.Apply(preferences.InterfaceTheme, preferences.UseCompactInterface, preferences.InterfaceLanguage == "Français" ? "fr" : "en");
@@ -209,16 +161,17 @@ internal sealed unsafe class ImGuiSurface : OpenGlControlBase
         }
         CyUiNative.Notifications();
         Gui.Render();
-        _renderer.Render(Gui.GetDrawData(), fb, (int)(Bounds.Width * scale), (int)(Bounds.Height * scale));
+        _renderer.Render(Gui.GetDrawData(), 0, pixelWidth, pixelHeight);
         LastImageUploads = _renderer.ImageUploadCount;
         TotalImageUploads += LastImageUploads;
         Frames++;
-        CaptureRequested?.Invoke(_renderer.Api, (int)(Bounds.Width * scale), (int)(Bounds.Height * scale));
+        CaptureRequested?.Invoke(_renderer.Api, pixelWidth, pixelHeight);
         FrameCompleted?.Invoke();
-        if (_renderer.HasDeferredUploads) RequestNextFrameRendering();
+        if (_renderer.HasDeferredUploads) Invalidate();
     }
-    protected override void OnOpenGlDeinit(GlInterface gl)
+    internal void Release()
     {
+        if (_context.Handle == null) return;
         Gui.SetCurrentContext(_context);
         _renderer?.Dispose(); _renderer = null;
         _workspace?.Dispose(); _workspace = null;

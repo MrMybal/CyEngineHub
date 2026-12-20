@@ -1,13 +1,8 @@
+global using CyEngineHub.Desktop;
+global using Window = CyEngineHub.Desktop.SdlWindow;
+global using Key = SDL3.SDL.Keycode;
+global using KeyModifiers = SDL3.SDL.Keymod;
 using System.Reflection;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Avalonia.Input;
-using Avalonia.Media.Imaging;
-using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using CyEngineHub.Core.Processes;
 using CyEngineHub.Core.Tasks;
 using CyEngineHub.Desktop.ViewModels;
@@ -28,10 +23,6 @@ using CyEngineHub.Unreal.Integration;
 using CyEngineHub.Unreal.Models;
 using CyEngineHub.Unreal.Registration;
 
-sealed class FixtureApp : Application
-{
-    public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new FluentTheme()); }
-}
 sealed class FixtureRegistration : IUnrealEngineRegistrationService
 {
     private readonly UnrealEngineRegistrationService _service = new(new FixtureRegistrationStore());
@@ -101,10 +92,20 @@ sealed class FixtureQuixel : IQuixelMegascansClient
 }
 sealed class FixtureEngineBackend : IEpicBinaryEngineBackend
 {
+    public Func<EpicBinaryEngineRelease, string, IReadOnlyCollection<string>, IProgress<EpicBinaryEngineDownloadProgress>?, CancellationToken, Task<EpicBinaryEngineComponentUpdateResult>>? ComponentsHandler { get; set; }
+    public IReadOnlyList<EpicBinaryEngineRelease> Releases { get; set; } = [new("fixture", "UE_5.5", "5.5", "Fixture")];
     public int UpdateCalls { get; private set; }
-    public Task<EpicBinaryEngineDownloadResult> UpdateAsync(EpicBinaryEngineRelease release, string destinationDirectory, IProgress<EpicBinaryEngineDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
+    public Task? VerificationGate { get; set; }
+    public async Task<EpicBinaryEngineDownloadResult> UpdateAsync(EpicBinaryEngineRelease release, string destinationDirectory, IProgress<EpicBinaryEngineDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         UpdateCalls++;
+        if (VerificationGate is { } gate)
+        {
+            const double fraction = 301061d / 319154;
+            progress?.Report(new(.10 * fraction, "Vérification locale · 301 061/319 154 fichier(s) · 1 modifié(s) · 1 200 fichiers/s", 0, null)
+                { Stage = "Vérification locale", StageFraction = fraction });
+            await gate.WaitAsync(cancellationToken);
+        }
         var plan = new EpicEnginePatchPlan(12, 2L << 20, 32L << 20, 19L << 20, 0, 2L << 20)
             { PreparedDeltaBytes = 16599, ChangedDataBytes = 2048 };
         progress?.Report(new(.18, plan.DisplayText, 0, plan.EstimatedDownloadBytes) { PatchPlan = plan });
@@ -119,12 +120,14 @@ sealed class FixtureEngineBackend : IEpicBinaryEngineBackend
     public Task<EpicBinaryEngineBackendStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(new EpicBinaryEngineBackendStatus(EpicBinaryEngineBackendState.DirectDownloadReady, "Fixture", true));
     public Task<IReadOnlyList<EpicBinaryEngineRelease>> GetAvailableReleasesAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<EpicBinaryEngineRelease>>([new("fixture", "UE_5.5", "5.5", "Fixture")]);
+        Task.FromResult(Releases);
     public Task<EpicEngineBuild?> GetLatestBuildAsync(EpicBinaryEngineRelease release, CancellationToken cancellationToken = default)
     { Checks++; return Gate?.Task.WaitAsync(cancellationToken) ?? Task.FromResult<EpicEngineBuild?>(EpicEngineBuild.Parse("5.5.4-200+++UE5+Release-5.5")); }
     public Task<EpicBinaryEngineDownloadResult> DownloadAsync(EpicBinaryEngineRelease release, string destinationDirectory, IProgress<EpicBinaryEngineDownloadProgress>? progress = null, CancellationToken cancellationToken = default) =>
         DownloadHandler?.Invoke(release, destinationDirectory, progress, cancellationToken) ?? throw new NotSupportedException("No real engine download permitted in UI fixtures.");
-    public Task<EpicBinaryEngineComponentUpdateResult> UpdateComponentsAsync(EpicBinaryEngineRelease release, string existingDirectory, IReadOnlyCollection<string> components, IProgress<EpicBinaryEngineDownloadProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException("No engine modification permitted in UI fixtures.");
+    public Task<EpicBinaryEngineComponentUpdateResult> UpdateComponentsAsync(EpicBinaryEngineRelease release, string existingDirectory, IReadOnlyCollection<string> components, IProgress<EpicBinaryEngineDownloadProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        ComponentsHandler?.Invoke(release, existingDirectory, components, progress, cancellationToken)
+        ?? throw new NotSupportedException("No engine modification permitted in UI fixtures.");
 }
 static partial class Program
 {
@@ -201,23 +204,22 @@ static partial class Program
         CyUiOnly = args.Contains("--cyui-only");
         EditorBridgeOnly = args.Contains("--editor-bridge-only");
         Directory.CreateDirectory(Output);
-        AppBuilder.Configure<FixtureApp>().UsePlatformDetect().SetupWithoutStarting();
-        using var stop = new CancellationTokenSource(args.Contains("--interactive") ? TimeSpan.FromMinutes(20) : TimeSpan.FromSeconds(240));
-        Dispatcher.UIThread.Post(async () =>
+        using var desktop = new SdlApplication();
+        var interactive = args.Contains("--interactive");
+        using var timeout = new CancellationTokenSource(interactive ? TimeSpan.FromMinutes(20) : TimeSpan.FromSeconds(240));
+        var finished = false;
+        UiDispatcher.UIThread.Post(async () =>
         {
             try
             {
-                if (args.Contains("--shutdown-only"))
-                {
-                    await TestShutdownWithPendingUiWork();
-                    stop.Cancel();
-                }
-                else await Run(args.Contains("--interactive"), stop);
+                if (args.Contains("--shutdown-only")) await TestShutdownWithPendingUiWork();
+                else await Run(interactive);
             }
-            catch (Exception ex) { Console.WriteLine(ex); Environment.ExitCode = 1; stop.Cancel(); }
+            catch (Exception ex) { Console.WriteLine(ex); Environment.ExitCode = 1; }
+            finally { finished = true; desktop.Shutdown(); }
         });
-        Dispatcher.UIThread.MainLoop(stop.Token);
-        Environment.Exit(Environment.ExitCode);
+        desktop.Run(timeout.Token);
+        if (!finished && !interactive) throw new TimeoutException("SDL smoke test did not complete.");
     }
     static async Task TestShutdownWithPendingUiWork()
     {
@@ -231,7 +233,7 @@ static partial class Program
         {
             started.SetResult();
             await release.Task.ConfigureAwait(false);
-            await Dispatcher.UIThread.InvokeAsync(() => onUi = Dispatcher.UIThread.CheckAccess());
+            await UiDispatcher.UIThread.InvokeAsync(() => onUi = UiDispatcher.UIThread.CheckAccess());
             token.ThrowIfCancellationRequested();
         }));
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -242,13 +244,14 @@ static partial class Program
             "Desktop cleanup drains installation callbacks on the live UI dispatcher");
     }
 
-    static async Task Run(bool interactive, CancellationTokenSource stop)
+    static async Task Run(bool interactive)
     {
         var paths = new AppDataPaths(Output, Path.Combine(Output, "qa.db"), Path.Combine(Output, "Logs"), true);
         var store = new SqliteCatalogStore(paths.DatabasePath);
         await store.InitializeAsync();
         var updateSettings = new ApplicationUpdateFixtureSettings(store);
         var updateService = new ApplicationUpdateFixtureService();
+        var componentsOnly = Environment.GetCommandLineArgs().Contains("--engine-components-only");
         await using var scheduler = new HubTaskScheduler(1);
         var launcher = new RecordingLauncher();
         var ctor = typeof(MainWindowViewModel).GetConstructors().Single();
@@ -294,8 +297,12 @@ static partial class Program
         StorageEntry Entry(StorageCategory category, string path, long size) => new(path, category, StorageEntryRole.Footprint,
             "Fixture", "Fixture", path, path, size, 1, 1, null, StorageHealth.Ready, false, "Données de démonstration");
         Call(vm, "ReplaceStorageSnapshot", new StorageSnapshot([Entry(StorageCategory.EngineInstallation, engineRoot, 200),
+            Entry(StorageCategory.EngineInstallation, Path.Combine(Output, "DeletedEngine"), 300),
+            Entry(StorageCategory.EngineDerivedDataCache, Path.Combine(Output, "DeletedEngine"), 12),
             Entry(StorageCategory.Project, projectRoot, 100), Entry(StorageCategory.MarketplaceLibrary, library, 150)],
             [new("D:\\", "QA (simulation)", 10000, 500, 500)], [], DateTimeOffset.UtcNow));
+        Check(vm.StorageEntries.Count == 3 && !vm.StorageEntries.Any(entry => entry.Path.Contains("DeletedEngine")),
+            "Stale engine sizes and their cache disappear without removing library or project measurements");
         var originalCulture = System.Globalization.CultureInfo.CurrentCulture;
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
         vm.FabLibraryLocations[0].MaximumGigabytes = "0,5";
@@ -307,96 +314,57 @@ static partial class Program
         vm.FabLibraryLocations[0].MaximumGigabytes = "1";
         System.Globalization.CultureInfo.CurrentCulture = originalCulture;
         Call(vm, "RefreshStorageOverview");
-        Call(vm, "ReplaceToolchainSnapshot", new ToolchainSnapshot([], [new(engine.Id, engine.DisplayName, "5.5.0",
+        Call(vm, "ReplaceToolchainSnapshot", new ToolchainSnapshot([], [new("deleted", "Deleted Engine", "5.5.0", [], []),
+            new(engine.Id, engine.DisplayName, "5.4.0", [], []), new(engine.Id, engine.DisplayName, "5.5.0",
             [new(ToolchainKind.DotNet, ".NET", ToolchainHealth.Ready, "fixture", "fixture", ""),
              new(ToolchainKind.LinuxToolchain, "Linux", ToolchainHealth.Missing, "fixture", "absent", "SDK absent"),
              new(ToolchainKind.WindowsSdk, "Windows SDK", ToolchainHealth.Warning, "fixture", "fixture", "Version recommandée absente")], [])], [], [], [], DateTimeOffset.UtcNow));
+        Check(vm.EngineToolchains.Count == 1 && vm.EngineToolchains[0].Version == "5.5.0", "Detailed diagnostics remove stale engine IDs and mismatched versions");
         var window = new MainWindow { DocumentationProfileDirectory = Path.Combine(Output, "DocumentationProfile"), DataContext = vm, Title = "CyEngineHub — Interface QA (données fictives)", Width = 1280, Height = 820,
-            ShowActivated = false, ShowInTaskbar = false, Position = new PixelPoint(-3000, -3000) };
+            ShowActivated = interactive, ShowInTaskbar = interactive, Position = interactive ? null : new PixelPoint(-3000, -3000) };
         window.Show();
-        if (ImGuiDiagnostics.IsHosted(window))
-        {
-            if (Environment.GetCommandLineArgs().Contains("--assistant-only")) { await TestAssistant(window, vm, store); Console.WriteLine("OUTPUT " + Output); }
-            else if (ManualOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestManual(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (ApplicationUpdatesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestApplicationUpdates(window, vm, updateSettings, updateService, launcher); Console.WriteLine("OUTPUT " + Output); }
-            else if (ReadmeScreenshotsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await CaptureReadmeScreenshots(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (CyUiOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestCyUiMigration(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (EditorBridgeOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEditorBridge(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (AssetInstallOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestAssetInstallChoices(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (Environment.GetCommandLineArgs().Contains("--fab-reliability-only")) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabReliability(vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (LocalInstallOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestLocalInstallReuse(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (FabGalleryOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabGallery(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (FabTextOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabText(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
-            else if (ProjectBuildOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestProjectBuild(window, vm, engine); Console.WriteLine("OUTPUT " + Output); }
-            else if (ProjectCreationFormOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestProjectCreationForm(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (ProjectEnginePickerOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestProjectEnginePicker(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (UpdatesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineAndFabUpdates(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (EngineIdentityOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineIdentity(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (SettingsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestOrganizedSettings(window, vm); await TestCosmosSettings(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (CosmosSettingsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestCosmosSettings(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (KitBashOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestKitBash(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (MarketplacesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestNewMarketplaces(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (SourceConversionOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestSourceConversionUi(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (GroupsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestPackGroups(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (ResourceLayoutOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestResourceToolbarLayout(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (Environment.GetCommandLineArgs().Contains("--package-storage-only")) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestPackageStorage(window, vm, store); Console.WriteLine("OUTPUT " + Output); }
-            else if (VariantsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestVariantLabels(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (ToolsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestTools(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
-            else if (ActivityOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineDetailsAndActivity(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (AnnotationsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestResourcePresentations(window, vm, launcher); await TestAsyncImages(window, vm); await TestAssetCards(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else if (ResourcesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestAsyncImages(window, vm); await TestAssetCards(window, vm); await TestMultiSelectionToolbar(window, vm, launcher); await TestResourceActions(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
-            else if (DownloadsOnly) { vm.ShowEnginesCommand.Execute(null); await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineDownloadFlow(window, vm); Console.WriteLine("OUTPUT " + Output); }
-            else await TestImGui(window, vm, launcher);
-            window.Close(); stop.Cancel(); return;
-        }
-        Click(window, vm.ShowEnginesCommand);
-        await Task.Delay(150);
-        Check(vm.IsEnginesVisible, "Engine navigation binding");
-        vm.Engines.Single().OpenDetailsCommand.Execute(null);
-        await Task.Delay(150);
-        var launchButton = window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && Equals(button.Content, "Lancer · accueil Unreal"));
-        typeof(Button).GetMethod("OnClick", Private)!.Invoke(launchButton, null);
-        await Task.Delay(100);
-        Check(launcher.Launches.Count == 1 && launcher.Launches[0].Arguments.SequenceEqual(["-norecentproject"]), "Bound engine launch sends project-browser arguments");
-        Check(vm.CrossCompileProjects.Count == 1 && !vm.RunCrossCompileCommand.CanExecute(null), "Only associated projects; missing Linux SDK prevents launch");
-        await Capture(window, "engine");
-        var compileButton = window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && Equals(button.Content, "Compilation / Linux / Android"));
-        typeof(Button).GetMethod("OnClick", Private)!.Invoke(compileButton, null);
-        await Capture(window, "engine-compilation");
-        Click(window, vm.ShowStorageCommand);
-        await Task.Delay(150);
-        var tabs = window.FindControl<TabControl>("StorageOverviewTabs")!;
-        tabs.SelectedIndex = 3;
-        Check(vm.StorageOverviewTab == 3 && vm.FilteredStorageEntries.Count == 1, "Packs tab filters storage through two-way binding");
-        tabs.SelectedIndex = 1;
-        Check(vm.FilteredStorageEntries.Single().Entry.Category == StorageCategory.EngineInstallation, "Engine storage tab isolated from packs/projects");
-        tabs.SelectedIndex = 0;
-        await Capture(window, "storage");
-        Click(window, vm.ShowProjectsCommand);
-        await Task.Delay(150);
-        Check(vm.IsProjectsVisible, "Project navigation binding");
-        await Capture(window, "projects");
-        Click(window, vm.ShowSettingsCommand);
-        await Task.Delay(150);
-        Check(vm.IsSettingsVisible, "Settings navigation binding");
-        await Capture(window, "settings");
-        Console.WriteLine("OUTPUT " + Output);
         if (interactive)
         {
-            Console.WriteLine("INTERACTIVE fixture ready; launch/folder actions are recorded only.");
-            var closed = new TaskCompletionSource();
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
             await closed.Task;
+            return;
         }
-        else window.Close();
-        stop.Cancel();
+        if (Environment.GetCommandLineArgs().Contains("--assistant-only")) { await TestAssistant(window, vm, store); Console.WriteLine("OUTPUT " + Output); }
+        else if (ManualOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestManual(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (ApplicationUpdatesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestApplicationUpdates(window, vm, updateSettings, updateService, launcher); Console.WriteLine("OUTPUT " + Output); }
+        else if (ReadmeScreenshotsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await CaptureReadmeScreenshots(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (CyUiOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestCyUiMigration(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (EditorBridgeOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEditorBridge(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (AssetInstallOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestAssetInstallChoices(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (Environment.GetCommandLineArgs().Contains("--fab-reliability-only")) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabReliability(vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (LocalInstallOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestLocalInstallReuse(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (FabGalleryOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabGallery(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (FabTextOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestFabText(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
+        else if (ProjectBuildOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestProjectBuild(window, vm, engine); Console.WriteLine("OUTPUT " + Output); }
+        else if (ProjectCreationFormOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestProjectCreationForm(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (ProjectEnginePickerOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestProjectEnginePicker(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (componentsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineComponents(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (UpdatesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineAndFabUpdates(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (EngineIdentityOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineIdentity(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (SettingsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestOrganizedSettings(window, vm); await TestCosmosSettings(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (CosmosSettingsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestCosmosSettings(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (KitBashOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestKitBash(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (MarketplacesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestNewMarketplaces(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (SourceConversionOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestSourceConversionUi(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (GroupsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestPackGroups(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (ResourceLayoutOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestResourceToolbarLayout(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (Environment.GetCommandLineArgs().Contains("--package-storage-only")) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestPackageStorage(window, vm, store); Console.WriteLine("OUTPUT " + Output); }
+        else if (VariantsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestVariantLabels(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (ToolsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestTools(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
+        else if (ActivityOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineDetailsAndActivity(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (AnnotationsOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestResourcePresentations(window, vm, launcher); await TestAsyncImages(window, vm); await TestAssetCards(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else if (ResourcesOnly) { await ImGuiDiagnostics.FramesAsync(window, 4); await TestAsyncImages(window, vm); await TestAssetCards(window, vm); await TestMultiSelectionToolbar(window, vm, launcher); await TestResourceActions(window, vm, launcher); Console.WriteLine("OUTPUT " + Output); }
+        else if (DownloadsOnly) { vm.ShowEnginesCommand.Execute(null); await ImGuiDiagnostics.FramesAsync(window, 4); await TestEngineDownloadFlow(window, vm); Console.WriteLine("OUTPUT " + Output); }
+        else await TestImGui(window, vm, launcher);
+        window.Close();
     }
-    static void Click(Window window, System.Windows.Input.ICommand command)
-    {
-        var button = window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Classes.Contains("nav") && ReferenceEquals(button.Command, command));
-        Check(button.IsEffectivelyEnabled, "Navigation button enabled");
-        typeof(Button).GetMethod("OnClick", Private)!.Invoke(button, null);
-    }
+
     static async Task TestImGui(Window window, MainWindowViewModel vm, RecordingLauncher launcher)
     {
         await ImGuiDiagnostics.FramesAsync(window, 3);
@@ -406,8 +374,12 @@ static partial class Program
             ImGuiDiagnostics.Elements(window).Contains("creation-action/ToggleEngineImporterCommand"), "Startup opens engines directly and overview navigation is removed");
         Check(!ImGuiDiagnostics.Elements(window).Contains("nav/Plugins"), "Plugins are reached through project and engine details, not the main navigation");
         var footer = ImGuiDiagnostics.ElementBounds(window, "nav/Stockage");
-        Check(footer.Y > window.Height * .65 && ImGuiDiagnostics.ElementBounds(window, "nav/Paramètres").W < window.Height,
-            "Storage and activity navigation are anchored visibly near the bottom");
+        var help = ImGuiDiagnostics.ElementBounds(window, "help/open");
+        var settings = ImGuiDiagnostics.ElementBounds(window, "nav/Paramètres");
+        Check((footer.Y + footer.W) / 2 > window.Height * .65 &&
+            footer.Y > ImGuiDiagnostics.ElementBounds(window, "nav/Outils").W &&
+            settings.W <= help.Y + 1 && help.W <= window.Height && help.W > window.Height - 70,
+            "The activity group follows the workspace and its final help action is anchored near the bottom");
         Check(footer.Y > ImGuiDiagnostics.ElementBounds(window, "nav/activity-heading").W, "Storage is inside the Activity group below its heading");
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-home.png"));
         await ImGuiDiagnostics.ClickAsync(window, "nav/Moteurs");
@@ -516,12 +488,12 @@ static partial class Program
             await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-input-debug.png"));
         }
         Check(vm.NewProjectName == "ImGuiFixtureProject", "Project form text input updates the creation model");
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
         await ImGuiDiagnostics.TextAsync(window, "Projet été");
         Check(vm.NewProjectName == "Projet été", "Routed keyboard input supports accents and Ctrl+A replacement");
-        await ImGuiDiagnostics.KeyAsync(window, Key.Back);
+        await ImGuiDiagnostics.KeyAsync(window, Key.Backspace);
         Check(vm.NewProjectName == "Projet ét", "Routed Backspace edits text");
-        await ImGuiDiagnostics.TextAsync(window, "@", KeyModifiers.Control | KeyModifiers.Alt);
+        await ImGuiDiagnostics.TextAsync(window, "@", KeyModifiers.Ctrl | KeyModifiers.Alt);
         Check(vm.NewProjectName == "Projet ét@", "AltGr text is not swallowed as a shortcut");
         await ImGuiDiagnostics.ClickAsync(window, "tab/Configuration INI");
         Check(vm.ProjectCreatorTabIndex == 3, "Project creation tabs update the INI editor selection");
@@ -628,6 +600,9 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "engine-detail-tab/1");
         Check(vm.EngineDetailsTab == 1 && ImGuiDiagnostics.Elements(window).Contains("engine-details/installation") &&
             !ImGuiDiagnostics.Elements(window).Contains("action/LaunchCommand"), "Installation options have their own tab and do not repeat General actions");
+        Check(!ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("engine-option/", StringComparison.Ordinal)) &&
+            ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("engine-state/", StringComparison.Ordinal)),
+            "Read-only engine options contain status labels and no checkbox controls");
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-engine-installation-tab.png"));
         await ImGuiDiagnostics.ClickAsync(window, "engine-detail-tab/2");
         Check(vm.EngineDetailsTab == 2 && ImGuiDiagnostics.Elements(window).Contains("action/BuildEditorCommand") &&
@@ -780,6 +755,13 @@ static partial class Program
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-tools-toolchains.png"));
         await ImGuiDiagnostics.ClickAsync(window, "action/OpenDotNetDownloadsCommand");
         Check(launcher.OpenedUris[^1].Host == "dotnet.microsoft.com" && launcher.Launches.Count == launches + 1, "Official .NET link opens a browser page, not an installer");
+        Call(vm, "ReplaceToolchainSnapshot", old with { Installations = [Installation("dotnet", ".NET", "8.0", ToolchainKind.DotNet), Installation("dotnet", ".NET", "10.0", ToolchainKind.DotNet)] });
+        await ImGuiDiagnostics.FramesAsync(window, 3);
+        foreach (var version in new[] { "8.0", "10.0" })
+        {
+            await ImGuiDiagnostics.ClickAsync(window, "sdk-version/dotnet/" + version);
+            Check(ImGuiDiagnostics.Elements(window).Contains("selected-sdk/" + version), "SDK selection is independent when versions share dotnet.exe and ID · " + version);
+        }
         await ImGuiDiagnostics.ClickAsync(window, "tools-tab/2");
         Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("command/RefreshToolchainsCommand/", StringComparison.Ordinal)), "Detailed compatibility and device diagnostics remain accessible");
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-tools-diagnostics.png"));
@@ -864,23 +846,23 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/project-profiles");
         await ImGuiDiagnostics.ClickAsync(window, "settings-subtab/unreal/downloads");
         await ImGuiDiagnostics.ClickAsync(window, "field/EngineChunkConcurrency", leadingEdge: true);
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
         await ImGuiDiagnostics.TextAsync(window, "24");
-        await ImGuiDiagnostics.KeyAsync(window, Key.Enter);
+        await ImGuiDiagnostics.KeyAsync(window, Key.Return);
         Check(vm.EngineChunkConcurrency == 24, "Keyboard configuration supports more than twelve engine connections");
         await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/marketplaces");
         await ImGuiDiagnostics.ClickAsync(window, "settings-subtab/marketplaces/Fab");
         await ImGuiDiagnostics.ClickAsync(window, "field/FabDownloadConnections", leadingEdge: true);
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
         await ImGuiDiagnostics.TextAsync(window, "20");
-        await ImGuiDiagnostics.KeyAsync(window, Key.Enter);
+        await ImGuiDiagnostics.KeyAsync(window, Key.Return);
         Check(vm.AssetDownloadConnections == 20, "Fab and Megascans connections have their own editable setting");
         vm.QuixelDownloadConnections = 20;
         await ImGuiDiagnostics.ClickAsync(window, "section-tab/settings/downloads");
         await ImGuiDiagnostics.ClickAsync(window, "field/DownloadConcurrency", leadingEdge: true);
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
         await ImGuiDiagnostics.TextAsync(window, "6");
-        await ImGuiDiagnostics.KeyAsync(window, Key.Enter);
+        await ImGuiDiagnostics.KeyAsync(window, Key.Return);
         vm.ResumeDownloadsOnStartup = false; // Never resume a real user's queue from an isolated fixture.
         await ImGuiDiagnostics.ClickAsync(window, "action/SaveDownloadQueueSettingsCommand");
         await ImGuiDiagnostics.FramesAsync(window, 5);
@@ -983,7 +965,7 @@ static partial class Program
         await Wait(() => failed.StatusLabel == "Échec");
         Check(!failed.CanCancel && !vm.Engines.Any(item => item.Path == failed.Path) && failed.Message.Contains("Synthetic", StringComparison.Ordinal), "Failed download remains visible with its error, never as an installed engine");
         await ImGuiDiagnostics.ClickAsync(window, "resource-search");
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
         await ImGuiDiagnostics.TextAsync(window, "QA Fail");
         await ImGuiDiagnostics.ClickAsync(window, "resource-view/Cartes");
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-engine-retry-card.png"));
@@ -991,8 +973,8 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "resource-view/Liste");
         Check(ImGuiDiagnostics.Elements(window).Contains("engine-download/retry/" + failed.TaskId), "Failed engine rows expose the same Resume action");
         await ImGuiDiagnostics.ClickAsync(window, "resource-search");
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
-        await ImGuiDiagnostics.KeyAsync(window, Key.Back);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
+        await ImGuiDiagnostics.KeyAsync(window, Key.Backspace);
         await ImGuiDiagnostics.ClickAsync(window, "nav/Téléchargements");
         gates[failed.Path] = new(TaskCreationOptions.RunContinuationsAsynchronously);
         vm.SelectedEpicEngineRelease = new("different", "UE_OTHER", "9.9", "Do not use on retry");
@@ -1037,10 +1019,18 @@ static partial class Program
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "imgui-engines-sorted.png"));
         Call(vm, "ReplaceCatalog", new[] { original }, projects);
         EngineBackend.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var starting = typeof(MainWindowViewModel).GetField("_initializingEngineInventory", Private)!;
+        starting.SetValue(vm, true);
         Call(vm, "ApplyDirectFabStatus", new DirectFabStatus(DirectFabConnectionState.Connected, "Fixture update check"));
+        Check(!vm.IsCheckingOfficialEngineUpdates, "Startup waits for the validated catalog before contacting Epic");
+        starting.SetValue(vm, false);
+        var startupChecks = (Task)typeof(MainWindowViewModel).GetMethod("CheckEngineUpdatesAsync", Private)!.Invoke(vm, [null])!;
         await ImGuiDiagnostics.ClickAsync(window, "nav/Projets");
         Check(vm.IsCheckingOfficialEngineUpdates && vm.IsProjectsVisible, "Engine revision checks do not block navigation");
         EngineBackend.Gate.SetResult(EpicEngineBuild.Parse("5.5.4-200+++UE5+Release-5.5"));
+        await startupChecks;
+        Check(vm.GitEngineUpdateSummary.Contains("aucun dépôt", StringComparison.Ordinal) &&
+            vm.OfficialEngineUpdateSummary.StartsWith("Epic · ", StringComparison.Ordinal), "Both startup providers report the result even without Git repositories");
         while (vm.IsCheckingOfficialEngineUpdates) await Task.Delay(20);
         EngineBackend.Gate = null;
         Check(vm.Engines.Single().OfficialUpdateAvailable && vm.Engines.Single().OfficialUpdateLabel.Contains("5.5.4", StringComparison.Ordinal), "New official revision is indicated without installing anything");
@@ -1083,7 +1073,7 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "nav/Moteurs");
         await ImGuiDiagnostics.ClickAsync(window, "resource-view/Liste");
         await ImGuiDiagnostics.ClickAsync(window, "row/Selection B");
-        await ImGuiDiagnostics.ClickAsync(window, "row/Selection C", modifiers: KeyModifiers.Control);
+        await ImGuiDiagnostics.ClickAsync(window, "row/Selection C", modifiers: KeyModifiers.Ctrl);
         Check(ImGuiDiagnostics.Elements(window).Count(key => key.StartsWith("engine/selected/", StringComparison.Ordinal)) == 2, "Ctrl-click selects multiple engine rows");
         await ImGuiDiagnostics.ClickAsync(window, "row/Selection B", rightButton: true);
         Check(ImGuiDiagnostics.Elements(window).Contains("engine-context/check") &&
@@ -1103,7 +1093,7 @@ static partial class Program
         Check(ImGuiDiagnostics.Elements(window).Count(key => key.StartsWith("engine/selected/", StringComparison.Ordinal)) == 3, "Shift selects a contiguous range in displayed sort order");
         await ImGuiDiagnostics.ClickAsync(window, "resource-view/Cartes");
         await ImGuiDiagnostics.ClickAsync(window, "card/body/resource/Selection B", vertical: .75f);
-        await ImGuiDiagnostics.ClickAsync(window, "card/body/resource/Selection C", vertical: .75f, modifiers: KeyModifiers.Control);
+        await ImGuiDiagnostics.ClickAsync(window, "card/body/resource/Selection C", vertical: .75f, modifiers: KeyModifiers.Ctrl);
         await ImGuiDiagnostics.ClickAsync(window, "card/body/resource/Selection B", vertical: .75f, rightButton: true);
         Check(ImGuiDiagnostics.Elements(window).Count(key => key.StartsWith("engine/selected/", StringComparison.Ordinal)) == 2 &&
             ImGuiDiagnostics.Elements(window).Contains("engine-context/remove"), "Cards support the same multi-selection and context menu");
@@ -1121,7 +1111,7 @@ static partial class Program
         while (vm.IsEngineSelectionBusy || vm.IsCheckingOfficialEngineUpdates) await Task.Delay(20);
         Check(vm.Engines.Count == 3 && vm.StatusMessage.Contains("Vérification terminée", StringComparison.Ordinal), "Selected installation check does not restore stale cached engines");
         await ImGuiDiagnostics.ClickAsync(window, "row/Selection B");
-        await ImGuiDiagnostics.ClickAsync(window, "row/Selection C", modifiers: KeyModifiers.Control);
+        await ImGuiDiagnostics.ClickAsync(window, "row/Selection C", modifiers: KeyModifiers.Ctrl);
         await ImGuiDiagnostics.ClickAsync(window, "row/Selection C", rightButton: true);
         await ImGuiDiagnostics.ClickAsync(window, "engine-context/remove");
         await ImGuiDiagnostics.ClickAsync(window, "engine-remove/cancel");
@@ -1192,7 +1182,7 @@ static partial class Program
         using var gate = new ManualResetEventSlim();
         var cache = new RemoteImageCache(() =>
         {
-            if (Dispatcher.UIThread.CheckAccess()) throw new InvalidOperationException("Image file access ran on the UI thread.");
+            if (UiDispatcher.UIThread.CheckAccess()) throw new InvalidOperationException("Image file access ran on the UI thread.");
             if (!gate.Wait(TimeSpan.FromSeconds(8))) throw new TimeoutException();
             return cacheDirectory;
         });
@@ -1411,8 +1401,8 @@ static partial class Program
         await (Task)typeof(MainWindowViewModel).GetMethod("RefreshRemoteFabViewNowAsync", Private)!.Invoke(vm, null)!;
         Check(vm.LibrarySearchQuery == "Short" && vm.LibraryResultsSummary.StartsWith("120 /", StringComparison.Ordinal), "Fab search receives routed keyboard text and filters the catalog");
         Check(vm.VisibleLibraryEngineFacets.Count == 0 && vm.LibraryEngineFacets.Any(facet => facet.ResultCount == 0), "Facets at zero are hidden without deleting their selection state");
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
-        await ImGuiDiagnostics.KeyAsync(window, Key.Back);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
+        await ImGuiDiagnostics.KeyAsync(window, Key.Backspace);
         await (Task)typeof(MainWindowViewModel).GetMethod("RefreshRemoteFabViewNowAsync", Private)!.Invoke(vm, null)!;
         Check(vm.LibrarySearchQuery.Length == 0 && vm.VisibleLibraryEngineFacets.Count > 0 &&
             vm.VisibleLibraryEngineFacets.All(facet => facet.HasResults) && vm.VisibleLibraryCategoryFacets.All(facet => facet.HasResults),
@@ -1423,12 +1413,5 @@ static partial class Program
         await ImGuiDiagnostics.FramesAsync(window, 4);
         Check(ImGuiDiagnostics.Elements(window).Contains("asset/card/card-119"), "Fixed card catalog scrolls to the last asset");
         vm.ShowLargeLibraryCardsCommand.Execute(null);
-    }
-    static async Task Capture(Window window, string name)
-    {
-        await Task.Delay(150);
-        using var bitmap = new RenderTargetBitmap(new PixelSize((int)window.Width, (int)window.Height));
-        bitmap.Render(window);
-        bitmap.Save(Path.Combine(Output, name + ".png"), PngBitmapEncoderOptions.Default);
     }
 }

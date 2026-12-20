@@ -1,13 +1,11 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Avalonia.Media.Imaging;
 using Hexa.NET.ImGui;
 using Silk.NET.OpenGLES;
-using SkiaSharp;
 
 namespace CyEngineHub.Desktop.ImGui;
 
-// GLES 3 also runs through ANGLE on Windows; no second native window or swap chain.
+// The GL 3.3 core renderer uses the subset of GL calls shared with GLES 3 through SDL_GL_GetProcAddress.
 internal sealed unsafe class ImGuiGlRenderer : IDisposable
 {
     private readonly GL _gl;
@@ -17,7 +15,7 @@ internal sealed unsafe class ImGuiGlRenderer : IDisposable
     private readonly uint _vertexArray;
     private readonly HashSet<uint> _atlasTextures = [];
     private readonly int _projection;
-    private readonly Dictionary<Bitmap, (uint Texture, long Frame, long Bytes)> _images = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HubImage, (uint Texture, long Frame, long Bytes)> _images = new(ReferenceEqualityComparer.Instance);
     private long _frame;
     private int _uploads;
     internal int ImageUploadCount => _uploads;
@@ -28,10 +26,9 @@ internal sealed unsafe class ImGuiGlRenderer : IDisposable
     public ImGuiGlRenderer(GL gl)
     {
         _gl = gl;
-        using var state = new GlState(gl);
+
         var vertex = Compile(ShaderType.VertexShader, """
-            #version 300 es
-            precision highp float;
+            #version 330 core
             layout(location=0) in vec2 Position;
             layout(location=1) in vec2 UV;
             layout(location=2) in vec4 Color;
@@ -41,8 +38,7 @@ internal sealed unsafe class ImGuiGlRenderer : IDisposable
             void main() { FragUV=UV; FragColor=Color; gl_Position=Projection*vec4(Position,0,1); }
             """);
         var fragment = Compile(ShaderType.FragmentShader, """
-            #version 300 es
-            precision mediump float;
+            #version 330 core
             in vec2 FragUV;
             in vec4 FragColor;
             uniform sampler2D Texture;
@@ -106,7 +102,6 @@ internal sealed unsafe class ImGuiGlRenderer : IDisposable
 
     private uint Compile(ShaderType type, string source)
     {
-        if (!_gl.GetStringS(StringName.Version).Contains("OpenGL ES", StringComparison.Ordinal)) source = source.Replace("#version 300 es", "#version 330 core", StringComparison.Ordinal).Replace("precision highp float;", "", StringComparison.Ordinal).Replace("precision mediump float;", "", StringComparison.Ordinal);
         var shader = _gl.CreateShader(type);
         _gl.ShaderSource(shader, source);
         _gl.CompileShader(shader);
@@ -128,7 +123,7 @@ internal sealed unsafe class ImGuiGlRenderer : IDisposable
         return texture;
     }
 
-    public nint Image(Bitmap bitmap)
+    public nint Image(HubImage bitmap)
     {
         if (_images.TryGetValue(bitmap, out var entry))
         {
@@ -138,10 +133,8 @@ internal sealed unsafe class ImGuiGlRenderer : IDisposable
         // Decoding is asynchronous; GL uploads must stay on this context, with a frame budget.
         if (_uploads >= 2) { HasDeferredUploads = true; return 0; }
         _uploads++;
-        using var pixels = new Avalonia.Media.Imaging.WriteableBitmap(bitmap.PixelSize, bitmap.Dpi, Avalonia.Platform.PixelFormat.Rgba8888, Avalonia.Platform.AlphaFormat.Unpremul);
-        using var buffer = pixels.Lock();
-        bitmap.CopyPixels(buffer);
-        var texture = Upload(buffer.Address, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+        var texture = Upload(bitmap.Address, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+        GC.KeepAlive(bitmap);
         _images.Add(bitmap, (texture, _frame, (long)bitmap.PixelSize.Width * bitmap.PixelSize.Height * 4));
         return (nint)texture;
     }

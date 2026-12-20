@@ -272,7 +272,7 @@ editor plugins are rejected; Unity manifest dependencies are never rewritten.
 - engine-provider registry composition without engine-specific dependencies in
   the registry itself;
 - MVVM view models;
-- Avalonia 12 XAML with compiled bindings;
+- CyUI controls and Dear ImGui layouts rendered in SDL3 windows with OpenGL 3.3, with one context per window
 - dashboard, engine, project, Git, plugin, Epic/Fab, toolchain, storage,
   build-output, task and settings views;
 - source engine and project actions for GPF, Editor builds and Win64 packages;
@@ -377,7 +377,4 @@ Git CLI and arbitrary remotes; GitHub-specific features, if any, stay optional.
 
 ## Technology references
 
-- [Avalonia desktop getting started](https://docs.avaloniaui.net/docs/get-started/)
-- [Avalonia compiled bindings](https://docs.avaloniaui.net/docs/data-binding/compiled-bindings)
-- [Avalonia performance guidance](https://docs.avaloniaui.net/docs/app-development/performance)
 - [.NET release support](https://learn.microsoft.com/dotnet/core/releases-and-support)

@@ -1,87 +1,46 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Input.Platform;
-using Avalonia.Markup.Xaml;
-using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using CyEngineHub.Desktop.ViewModels;
 using CyEngineHub.Desktop.Services;
-using System.Runtime.CompilerServices;
 
 namespace CyEngineHub.Desktop.Views;
 
-public sealed partial class MainWindow : Window
+public sealed class MainWindow : SdlWindow
 {
-    private sealed class RealizedRemoteFabRow
-    {
-        public RemoteFabAssetRowViewModel? Value { get; set; }
-    }
-
-    private static readonly ConditionalWeakTable<Control, RealizedRemoteFabRow> RealizedRemoteFabRows = new();
     private ExtensionHubWindow? _extensionHubWindow;
-    private Window? _assistantWindow;
     private MainWindowViewModel? _viewModel;
     private DocumentationWindow? _documentationWindow;
     public string DocumentationProfileDirectory { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CyEngineHub", "DocumentationWebView");
     private CancellationTokenSource? _fabAuthorizationCaptureCancellation;
     private FabAuthorizationWindow? _fabAuthorizationWindow;
     private readonly Dictionary<string, MarketplaceBrowserWindow> _marketplaceWindows = new(StringComparer.OrdinalIgnoreCase);
-    private ScrollViewer? _remoteFabScrollViewer;
 
     public MainWindow()
     {
-        if (Environment.GetCommandLineArgs().Contains("--classic", StringComparer.Ordinal)) AvaloniaXamlLoader.Load(this);
-        else
+        Title = "CyEngineHub V2 · Alpha";
+        Width = 1440; Height = 900; MinWidth = 960; MinHeight = 640;
+        Content = new ImGui.ImGuiHost("Main", name =>
         {
-            NameScope.SetNameScope(this, new NameScope());
-            Title = "CyEngineHub V2 · Alpha";
-            Width = 1440; Height = 900; MinWidth = 960; MinHeight = 640;
-            Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://CyEngineHub.Desktop/Assets/Branding/cyenginehub-logo.png")));
-            Content = new CyEngineHub.Desktop.ImGui.ImGuiHost("Main", name =>
+            switch (name)
             {
-                switch (name)
-                {
-                    case "BrowseDerivedSourceFolder": BrowseDerivedSourceFolder(this, new()); break;
-                    case "BrowseManualEnginePath": BrowseManualEnginePath(this, new()); break;
-                    case "BrowseSourceEngineTarget": BrowseSourceEngineTarget(this, new()); break;
-                    case "BrowseEpicEngineTarget": BrowseEpicEngineTarget(this, new()); break;
-                    case "BrowseNewProjectParentDirectory": BrowseNewProjectParentDirectory(this, new()); break;
-                    case "BrowseNativeStoreSource": BrowseNativeStoreSource(this, new()); break;
-                    case "FocusEngineCompilation":
-                        (Content as CyEngineHub.Desktop.ImGui.ImGuiHost)?.Surface.Workspace?.FocusCompilation(); break;
-                }
-            });
-        }
+                case "BrowseDerivedSourceFolder": BrowseDerivedSourceFolder(this, new()); break;
+                case "BrowseManualEnginePath": BrowseManualEnginePath(this, new()); break;
+                case "BrowseSourceEngineTarget": BrowseSourceEngineTarget(this, new()); break;
+                case "BrowseEpicEngineTarget": BrowseEpicEngineTarget(this, new()); break;
+                case "BrowseNewProjectParentDirectory": BrowseNewProjectParentDirectory(this, new()); break;
+                case "BrowseNativeStoreSource": BrowseNativeStoreSource(this, new()); break;
+                case "FocusEngineCompilation":
+                    Content?.Surface.Workspace?.FocusCompilation(); break;
+            }
+        });
         DataContextChanged += OnDataContextChanged;
         Closed += OnClosed;
-        AddHandler(KeyDownEvent, (_, args) =>
+        KeyPressed += key =>
         {
-            if (args.Key != Key.F1 || _viewModel is null) return;
-            args.Handled = true; _viewModel.ShowContextualDocumentationCommand.Execute(null);
-        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            if (key == SDL3.SDL.Keycode.F1) _viewModel?.ShowContextualDocumentationCommand.Execute(null);
+        };
     }
 
     private void OnDataContextChanged(object? sender, EventArgs args) =>
         AttachViewModel(DataContext as MainWindowViewModel);
-
-    private void OpenAssistantWindow(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
-    {
-        if (_assistantWindow is { } current) { current.Activate(); return; }
-        if (_viewModel is not { } model) return;
-        var window = new Window
-        {
-            Title = "Assistant CyEngineHub", Width = 880, Height = 720,
-            DataContext = model, Content = new CyEngineHub.Desktop.ImGui.ImGuiHost("Assistant"),
-        };
-        window.Closed += (_, _) => _assistantWindow = null;
-        _assistantWindow = window;
-        window.Show(this);
-    }
-
-    private void FocusEngineCompilation(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
-        this.FindControl<Border>("EngineCompilationPanel")?.BringIntoView();
 
     private void AttachViewModel(MainWindowViewModel? viewModel)
     {
@@ -98,7 +57,6 @@ public sealed partial class MainWindow : Window
             foreach (var browser in _marketplaceWindows.Values.ToArray()) browser.ForceClose();
             _marketplaceWindows.Clear();
             _fabAuthorizationWindow?.Close(new FabWebAuthorizationResult());
-            _viewModel.RawLogScrollRequested -= OnRawLogScrollRequested;
         }
 
         _viewModel = viewModel;
@@ -111,7 +69,6 @@ public sealed partial class MainWindow : Window
             _viewModel.MarketplaceBrowserRequested += OnMarketplaceBrowserRequested;
             _viewModel.MarketplaceImportRequested += OnMarketplaceImportRequested;
             _viewModel.MarketplaceLibraryActivated += OnMarketplaceLibraryActivated;
-            _viewModel.RawLogScrollRequested += OnRawLogScrollRequested;
         }
     }
 
@@ -175,22 +132,11 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (args.SelectDirectory)
-            {
-                var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-                {
-                    Title = "Ajouter le dossier d’un kit · copie, originaux conservés", AllowMultiple = false
-                });
-                args.Completion.TrySetResult(folders.Select(item => item.TryGetLocalPath()).OfType<string>().ToArray());
-                return;
-            }
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Ajouter des fichiers téléchargés · originaux conservés sur place",
-                AllowMultiple = true,
-                FileTypeFilter = [new FilePickerFileType("Archives et packages") { Patterns = ["*.zip", "*.7z", "*.rar", "*.unitypackage"] }, FilePickerFileTypes.All]
-            });
-            args.Completion.TrySetResult(files.Select(item => item.TryGetLocalPath()).OfType<string>().ToArray());
+            args.Completion.TrySetResult(await SdlPicker.SelectAsync(this, args.SelectDirectory,
+                multiple: !args.SelectDirectory,
+                title: args.SelectDirectory ? "Ajouter le dossier d’un kit · copie, originaux conservés" :
+                    "Ajouter des fichiers téléchargés · originaux conservés sur place",
+                packages: !args.SelectDirectory));
         }
         catch (Exception exception) { args.Completion.TrySetException(exception); }
     }
@@ -200,69 +146,10 @@ public sealed partial class MainWindow : Window
         _fabAuthorizationCaptureCancellation?.Cancel();
         _fabAuthorizationCaptureCancellation?.Dispose();
         _fabAuthorizationCaptureCancellation = null;
-        DetachRemoteFabScrollViewer();
         AttachViewModel(null);
     }
 
-    private void AttachRemoteFabCatalog(object? sender, VisualTreeAttachmentEventArgs args)
-    {
-        if (sender is not Control catalog)
-        {
-            return;
-        }
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            DetachRemoteFabScrollViewer();
-            _remoteFabScrollViewer = catalog.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-            if (_remoteFabScrollViewer is not null)
-            {
-                _remoteFabScrollViewer.ScrollChanged += OnRemoteFabCatalogScrollChanged;
-            }
-        });
-    }
-
-    private void DetachRemoteFabCatalog(object? sender, VisualTreeAttachmentEventArgs args) =>
-        DetachRemoteFabScrollViewer();
-
-    private void DetachRemoteFabScrollViewer()
-    {
-        if (_remoteFabScrollViewer is not null)
-        {
-            _remoteFabScrollViewer.ScrollChanged -= OnRemoteFabCatalogScrollChanged;
-            _remoteFabScrollViewer = null;
-        }
-    }
-
-    private void OnRemoteFabCatalogScrollChanged(object? sender, ScrollChangedEventArgs args)
-    {
-        if (sender is not ScrollViewer scrollViewer || _viewModel is null)
-        {
-            return;
-        }
-
-        var remaining = scrollViewer.Extent.Height - scrollViewer.Offset.Y - scrollViewer.Viewport.Height;
-        if (remaining <= Math.Max(600, scrollViewer.Viewport.Height))
-        {
-            _viewModel.LoadMoreLibraryItems();
-        }
-    }
-
-    private void OnRawLogScrollRequested(object? sender, EventArgs args)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (Content is CyEngineHub.Desktop.ImGui.ImGuiHost host)
-            { host.Surface.Workspace?.ScrollToEnd("RawLogLines"); return; }
-            var list = this.FindControl<ListBox>("RawLogList");
-            if (list is not null && list.ItemCount > 0)
-            {
-                list.ScrollIntoView(list.ItemCount - 1);
-            }
-        });
-    }
-
-    private async void BrowseDerivedSourceFolder(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    private async void BrowseDerivedSourceFolder(object? sender, EventArgs args)
     {
         if (_viewModel is null) return;
         await BrowseFolderAsync("Choisir le dossier déjà préparé à enregistrer comme dérivé", path => _viewModel.DerivedSourceFolder = path);
@@ -289,7 +176,7 @@ public sealed partial class MainWindow : Window
         {
             var window = new FabAuthorizationWindow(request);
             _fabAuthorizationWindow = window;
-            request.Complete(await window.ShowDialog<FabWebAuthorizationResult?>(this) ?? new FabWebAuthorizationResult());
+            request.Complete(await window.ShowDialogAsync(this) ?? new FabWebAuthorizationResult());
         }
         catch (Exception)
         {
@@ -302,18 +189,11 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is null)
-            {
-                _viewModel?.NotifyFabAuthorizationCaptureTimedOut();
-                return;
-            }
-
-            var previousText = await clipboard.TryGetTextAsync();
+            var previousText = SDL3.SDL.GetClipboardText();
             for (var attempt = 0; attempt < 240; attempt++)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(500), cancellation.Token);
-                var currentText = await clipboard.TryGetTextAsync();
+                var currentText = SDL3.SDL.GetClipboardText();
                 if (string.IsNullOrWhiteSpace(currentText) ||
                     string.Equals(currentText, previousText, StringComparison.Ordinal))
                 {
@@ -356,84 +236,7 @@ public sealed partial class MainWindow : Window
         _extensionHubWindow.Show(this);
     }
 
-    private static void OpenDetailsFromItem(object? sender, PointerReleasedEventArgs args)
-    {
-        if (sender is not Control item)
-        {
-            return;
-        }
-
-        var current = args.Source as Control;
-        while (current is not null && !ReferenceEquals(current, item))
-        {
-            if (current is Button or TextBox or ComboBox or ToggleSwitch)
-            {
-                return;
-            }
-
-            current = current.Parent as Control;
-        }
-
-        var command = item.DataContext switch
-        {
-            EngineCardViewModel engine => engine.OpenDetailsCommand,
-            LocalEngineInstallationCardViewModel engine => engine.OpenDetailsCommand,
-            ProjectCardViewModel project => project.OpenDetailsCommand,
-            LocalEngineProjectCardViewModel project => project.OpenDetailsCommand,
-            _ => null,
-        };
-        if (command?.CanExecute(null) == true)
-        {
-            command.Execute(null);
-            args.Handled = true;
-        }
-    }
-
-    private static void LoadRemoteFabThumbnail(
-        object? sender,
-        VisualTreeAttachmentEventArgs args)
-    {
-        if (sender is Control { DataContext: RemoteFabAssetCardViewModel card })
-        {
-            card.EnsureThumbnailLoaded();
-        }
-    }
-
-    private static void RealizeRemoteFabRow(
-        object? sender,
-        VisualTreeAttachmentEventArgs args)
-    {
-        if (sender is Control control) TrackRemoteFabRow(control);
-    }
-
-    private static void RealizeRemoteFabRowDataContext(object? sender, EventArgs args)
-    {
-        if (sender is Control control) TrackRemoteFabRow(control);
-    }
-
-    private static void RecycleRemoteFabRow(
-        object? sender,
-        VisualTreeAttachmentEventArgs args)
-    {
-        if (sender is not Control control) return;
-        if (RealizedRemoteFabRows.TryGetValue(control, out var realized))
-        {
-            realized.Value?.Recycle();
-            RealizedRemoteFabRows.Remove(control);
-        }
-    }
-
-    private static void TrackRemoteFabRow(Control control)
-    {
-        var realized = RealizedRemoteFabRows.GetOrCreateValue(control);
-        var current = control.DataContext as RemoteFabAssetRowViewModel;
-        if (ReferenceEquals(realized.Value, current)) return;
-        realized.Value?.Recycle();
-        realized.Value = current;
-        current?.Realize();
-    }
-
-    private async void BrowseManualEnginePath(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    private async void BrowseManualEnginePath(object? sender, EventArgs args)
     {
         if (_viewModel is null)
         {
@@ -443,7 +246,7 @@ public sealed partial class MainWindow : Window
         await BrowseFolderAsync("Choisir l’installation du moteur", path => _viewModel.ManualEnginePath = path);
     }
 
-    private async void BrowseSourceEngineTarget(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    private async void BrowseSourceEngineTarget(object? sender, EventArgs args)
     {
         if (_viewModel is null)
         {
@@ -453,7 +256,7 @@ public sealed partial class MainWindow : Window
         await BrowseFolderAsync("Choisir le dossier cible Unreal Engine", path => _viewModel.SourceEngineTargetDirectory = path);
     }
 
-    private async void BrowseEpicEngineTarget(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    private async void BrowseEpicEngineTarget(object? sender, EventArgs args)
     {
         if (_viewModel is null)
         {
@@ -469,13 +272,13 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private async void BrowseNewProjectParentDirectory(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    private async void BrowseNewProjectParentDirectory(object? sender, EventArgs args)
     {
         if (_viewModel is null) return;
         await BrowseFolderAsync("Choisir le dossier parent du nouveau projet", path => _viewModel.NewProjectParentDirectory = path);
     }
 
-    private async void BrowseNativeStoreSource(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    private async void BrowseNativeStoreSource(object? sender, EventArgs args)
     {
         if (_viewModel is null)
         {
@@ -487,7 +290,6 @@ public sealed partial class MainWindow : Window
 
     private Task BrowseFolderAsync(string title, Action<string> apply) => SafeFolderSelection.SelectAsync(async () =>
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
-        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+        return (await SdlPicker.SelectAsync(this, true, title: title)).FirstOrDefault();
     }, apply, message => _viewModel?.ReportFolderSelectionError(message));
 }

@@ -2,8 +2,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Windows.Input;
-using Avalonia.Threading;
-using Avalonia.Media;
 using CyEngineHub.Build.Commands;
 using CyEngineHub.Build.Execution;
 using CyEngineHub.Build.Models;
@@ -382,7 +380,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private string _fabAuthorizationCode = string.Empty;
     private bool _isFabLibraryRefreshing;
     private double _fabRefreshSpinnerAngle;
-    private DispatcherTimer? _fabRefreshSpinnerTimer;
+    private UiTimer? _fabRefreshSpinnerTimer;
     private DateTimeOffset? _fabCatalogCachedAt;
     private QuixelConnectionState _quixelState = QuixelConnectionState.Disconnected;
     private string _quixelStatusSummary = "Compte Epic/Quixel non connecté.";
@@ -390,7 +388,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private string _quixelAuthorizationCode = string.Empty;
     private bool _isQuixelLibraryRefreshing;
     private double _quixelRefreshSpinnerAngle;
-    private DispatcherTimer? _quixelRefreshSpinnerTimer;
+    private UiTimer? _quixelRefreshSpinnerTimer;
     private DateTimeOffset? _quixelCatalogCachedAt;
     private string _libraryDownloadRoot = string.Empty;
     private string _fabCacheDirectory = string.Empty;
@@ -794,7 +792,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SettingsCategories.Add(new SettingsCategoryOptionViewModel(
             "marketplaces",
             "Marketplaces",
-            "Fab, Megascans et Unity"));
+            "Sources, stockage et quotas"));
         SettingsCategories.Add(new SettingsCategoryOptionViewModel("appearance", "Apparence", "Thèmes et densité de l’interface"));
         SettingsCategories.Add(new SettingsCategoryOptionViewModel(
             "advanced",
@@ -859,8 +857,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ShowPluginsCommand = new RelayCommand(() => ShowSection(PageSection.Plugins));
         ShowHubExtensionsCommand = new RelayCommand(() => ShowSection(PageSection.HubExtensions));
         ShowBuildsCommand = new RelayCommand(() => ShowSection(PageSection.Builds));
-        ShowStorageCommand = new RelayCommand(() => ShowSection(PageSection.Storage));
-        ShowToolchainsCommand = new RelayCommand(OpenTools);
+        ShowStorageCommand = new RelayCommand(() => { ShowSection(PageSection.Storage); _ = RecheckInventoryAsync(); });
+        ShowToolchainsCommand = new RelayCommand(() => { OpenTools(); _ = RecheckInventoryAsync(); });
         ShowEpicCommand = ShowLibraryCommand;
         ShowLibraryFabCommand = new RelayCommand(() =>
         {
@@ -1363,14 +1361,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
             ShowError);
         DownloadEpicEngineCommand = _downloadEpicEngineCommand;
         ToggleEngineInstallationEditCommand = new RelayCommand(() =>
-            SetEngineInstallationEditing(!IsEngineInstallationEditing));
+            SetEngineInstallationEditing(!IsEngineInstallationEditing),
+            () => SelectedEngineDetails is { IsOfficialEpic: true } engine && !_updatingEnginePaths.Contains(engine.Path));
         _updateSelectedEngineComponentsCommand = new AsyncRelayCommand(
             UpdateSelectedEngineComponentsAsync,
             () => SelectedEngineDetails?.IsOfficialEpic == true &&
                   IsEngineInstallationEditing &&
                   !_updatingEnginePaths.Contains(SelectedEngineDetails.Path) &&
-                  !IsEpicBusy,
-            ShowError);
+                  !IsEngineUninstallActive,
+            ShowError, allowConcurrentExecutions: true);
         UpdateSelectedEngineComponentsCommand = _updateSelectedEngineComponentsCommand;
         AddEnginePathCommand = new AsyncRelayCommand(AddEnginePathAsync, onError: ShowError);
         AddProjectRootCommand = new AsyncRelayCommand(AddProjectRootAsync, onError: ShowError);
@@ -2741,7 +2740,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string EpicConnectionStatus => _directFabState switch
     {
-        DirectFabConnectionState.Connected => "EPIC · ✓ CONNECTÉ",
+        DirectFabConnectionState.Connected => "EPIC · CONNECTÉ",
         DirectFabConnectionState.Unavailable => "EPIC · ! INDISPONIBLE",
         DirectFabConnectionState.Expired => "EPIC · ! SESSION EXPIRÉE",
         _ => "EPIC · × NON CONNECTÉ",
@@ -2749,7 +2748,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string FabConnectionStatus => _directFabState switch
     {
-        DirectFabConnectionState.Connected => "FAB · ✓ BIBLIOTHÈQUE DIRECTE",
+        DirectFabConnectionState.Connected => "FAB · BIBLIOTHÈQUE DIRECTE",
         DirectFabConnectionState.Unavailable => "FAB · ! SERVICE INDISPONIBLE",
         DirectFabConnectionState.Expired => "FAB · ! SESSION EXPIRÉE",
         _ => "FAB · × NON CONNECTÉ",
@@ -2761,18 +2760,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ? "UNITY STORE · × À CONFIGURER"
         : "UNITY STORE · PROVIDER DÉSACTIVÉ";
 
-    public IBrush EpicConnectionIndicator => _directFabState switch
+    public string EpicConnectionIndicator => _directFabState switch
     {
-        DirectFabConnectionState.Connected => Brushes.LimeGreen,
-        DirectFabConnectionState.Unavailable or DirectFabConnectionState.Expired => Brushes.Orange,
-        _ => Brushes.IndianRed,
+        DirectFabConnectionState.Connected => "#32CD32",
+        DirectFabConnectionState.Unavailable or DirectFabConnectionState.Expired => "#FFA500",
+        _ => "#CD5C5C",
     };
 
-    public IBrush FabConnectionIndicator => _directFabState switch
+    public string FabConnectionIndicator => _directFabState switch
     {
-        DirectFabConnectionState.Connected => Brushes.LimeGreen,
-        DirectFabConnectionState.Unavailable or DirectFabConnectionState.Expired => Brushes.Orange,
-        _ => Brushes.IndianRed,
+        DirectFabConnectionState.Connected => "#32CD32",
+        DirectFabConnectionState.Unavailable or DirectFabConnectionState.Expired => "#FFA500",
+        _ => "#CD5C5C",
     };
 
     public bool HasLocalFabIntegration =>
@@ -2780,13 +2779,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         EpicVaultItemCount > 0 ||
         FabPluginPackageCount > 0;
 
-    public IBrush GitConnectionIndicator => IsGitConnectionEnabled
-        ? Brushes.Orange
-        : Brushes.IndianRed;
+    public string GitConnectionIndicator => IsGitConnectionEnabled
+        ? "#FFA500"
+        : "#CD5C5C";
 
-    public IBrush UnityConnectionIndicator => IsProviderEnabled("unity")
-        ? Brushes.Orange
-        : Brushes.IndianRed;
+    public string UnityConnectionIndicator => IsProviderEnabled("unity")
+        ? "#FFA500"
+        : "#CD5C5C";
 
     public EngineFamilyOptionViewModel? SelectedEngineTab
     {
@@ -3548,7 +3547,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string QuixelConnectionStatus => _quixelState switch
     {
-        QuixelConnectionState.Connected => "MEGASCANS · ✓ CONNECTÉ",
+        QuixelConnectionState.Connected => "MEGASCANS · CONNECTÉ",
         QuixelConnectionState.Expired => "MEGASCANS · ! SESSION EXPIRÉE",
         QuixelConnectionState.Unavailable => "MEGASCANS · ! INDISPONIBLE",
         _ => "MEGASCANS · × NON CONNECTÉ",
@@ -5000,6 +4999,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
+        _initializingEngineInventory = true;
         try
         {
             await _database.InitializeAsync().ConfigureAwait(true);
@@ -5026,8 +5026,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             await LoadGitCacheAsync().ConfigureAwait(true);
             await LoadPluginCacheAsync().ConfigureAwait(true);
             await RefreshHubExtensionsAsync().ConfigureAwait(true);
-            await LoadToolchainCacheAsync().ConfigureAwait(true);
-            await LoadStorageCacheAsync().ConfigureAwait(true);
             await LoadEpicAsync().ConfigureAwait(true);
             await LoadDirectFabStatusAsync().ConfigureAwait(true);
             await LoadQuixelStatusAsync().ConfigureAwait(true);
@@ -5039,6 +5037,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             await LoadAiSettingsAsync().ConfigureAwait(true);
             await LoadEditorBridgeAsync().ConfigureAwait(true);
             await RefreshCatalogAsync().ConfigureAwait(true);
+            _initializingEngineInventory = false;
+            _ = CheckEngineUpdatesAsync();
+            await LoadToolchainCacheAsync().ConfigureAwait(true);
+            await LoadStorageCacheAsync().ConfigureAwait(true);
             IsApplicationInitialized = true;
             _ = RefreshMarketplacesOnStartupAsync();
         }
@@ -5046,6 +5048,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             ShowError(exception);
         }
+        finally { _initializingEngineInventory = false; }
     }
 
     private async Task LoadCachedCatalogAsync()
@@ -6799,7 +6802,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ReplaceStorageSnapshot(snapshot);
         StorageStatusSummary =
             $"Inventaire en cache · {snapshot.RefreshedAt.ToLocalTime():g} · " +
-            $"{snapshot.Entries.Count} emplacement(s)";
+            $"{StorageEntries.Count} emplacement(s)";
     }
 
     private async Task LoadDirectFabStatusAsync()
@@ -6862,7 +6865,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (_quixelRefreshSpinnerTimer is null)
         {
-            _quixelRefreshSpinnerTimer = new DispatcherTimer
+            _quixelRefreshSpinnerTimer = new UiTimer
             {
                 Interval = TimeSpan.FromMilliseconds(50),
             };
@@ -6876,7 +6879,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (_fabRefreshSpinnerTimer is null)
         {
-            _fabRefreshSpinnerTimer = new DispatcherTimer
+            _fabRefreshSpinnerTimer = new UiTimer
             {
                 Interval = TimeSpan.FromMilliseconds(50),
             };
@@ -7380,7 +7383,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 LocalSourceNotice = local is not null
                     ? $"Disponible en local · aucun téléchargement · {local.Path}"
                     : "Variante absente du stockage local · téléchargement nécessaire",
-                LocalSourceForeground = local is not null ? Brushes.LightGreen : Brushes.LightGray,
+                LocalSourceForeground = local is not null ? "#90EE90" : "#D3D3D3",
             };
             option.PropertyChanged += (_, args) =>
             {
@@ -7650,7 +7653,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            Dispatcher.UIThread.Post(() => ShowError(exception));
+            UiDispatcher.UIThread.Post(() => ShowError(exception));
         }
     }
 
@@ -8792,7 +8795,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                         {
                             var display = transfer.Format(option.Label, value);
                             context.ReportStage(display.Stage, display.Fraction, display.Message);
-                            Dispatcher.UIThread.Post(() => FabDownloadStatus = display.Message);
+                            UiDispatcher.UIThread.Post(() => FabDownloadStatus = display.Message);
                         });
                         var result = isQuixel
                             ? await _quixelClient.DownloadAsync(
@@ -9031,14 +9034,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
                         var display = transfer.Format(option.Label, value);
                         var fraction = display.Fraction.HasValue ? (index + value.Fraction) / versions.Length : null;
                         context.ReportStage(display.Stage, fraction, display.Message);
-                        Dispatcher.UIThread.Post(() =>
+                        UiDispatcher.UIThread.Post(() =>
                         {
                             FabDownloadProgress = fraction ?? 0;
                             FabDownloadStatus = display.Message;
                         });
                     });
                     var localDerived = selectedDerived is not null && selectedDerived.ArtifactId == option.Version.ArtifactId ? selectedDerived :
-                        await Dispatcher.UIThread.InvokeAsync(() => FindLocalFabInstallSource(asset, option.Version));
+                        await UiDispatcher.UIThread.InvokeAsync(() => FindLocalFabInstallSource(asset, option.Version));
                     if (localDerived is not null)
                     {
                         reusedLocalVersions++;
@@ -9122,7 +9125,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                     // Publish the validated local source before releasing the pack's scheduler claim.
                     // A waiting installation can then reuse it instead of starting a second transfer.
                     Task? saveLocal = null;
-                    await Dispatcher.UIThread.InvokeAsync((Action)(() => saveLocal = SaveStoredFabDownloadAsync(asset, option, result)));
+                    await UiDispatcher.UIThread.InvokeAsync((Action)(() => saveLocal = SaveStoredFabDownloadAsync(asset, option, result)));
                     await saveLocal!.ConfigureAwait(false);
                 }
                 context.Report(1, pendingAgentWorkspaces.Count == 0 ? "Toutes les installations sont terminées." :
@@ -9206,7 +9209,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             !string.IsNullOrWhiteSpace(variantDirectory) &&
             Directory.Exists(variantDirectory))
         {
-            var registration = Dispatcher.UIThread.InvokeAsync(() => RegisterDerivedVariantAsync(
+            var registration = UiDispatcher.UIThread.InvokeAsync(() => RegisterDerivedVariantAsync(
                 asset,
                 version,
                 target.EngineVersion,
@@ -10254,7 +10257,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (EpicEngineDownloads.Any(item => item.CanCancel && SameWorkspaceKey(item.Path, targetDirectory)))
             throw new InvalidOperationException("Un téléchargement est déjà en attente ou en cours pour ce dossier.");
         foreach (var previous in EpicEngineDownloads.Where(item => SameWorkspaceKey(item.Path, targetDirectory)).ToArray())
+        {
+            if (_taskRows.TryGetValue(previous.TaskId, out var previousRow)) previousRow.MarkSuperseded();
             EpicEngineDownloads.Remove(previous);
+        }
         EpicEngineDownloadProgress = 0;
         EpicBinaryEngineDownloadResult? result = null;
         var handle = _taskScheduler.Enqueue(new HubTaskDefinition(
@@ -10264,16 +10270,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
             async (context, cancellationToken) =>
             {
                 var transfer = new CyEngineHub.Core.Marketplaces.DownloadProgressText();
-                var progress = new InlineProgress<EpicBinaryEngineDownloadProgress>(value =>
+                var progress = new ScheduledEngineProgress(value =>
                 {
-                    var message = transfer.Format(value.Message, value.DownloadedBytes, value.TotalBytes, value.CachedBytes);
-                    context.Report(value.Fraction, message);
-                    Dispatcher.UIThread.Post(() =>
+                    var message = value.IsTransferring
+                        ? transfer.Format(value.Message, value.DownloadedBytes, value.TotalBytes, value.CachedBytes)
+                        : value.Message;
+                    var stage = value.IsTransferring ? "Téléchargement" : value.Stage;
+                    if (stage is null) context.Report(value.Fraction, message);
+                    else context.ReportStage(stage, value.DisplayFraction, message);
+                    UiDispatcher.UIThread.Post(() =>
                     {
                         EpicEngineDownloadProgress = value.Fraction ?? EpicEngineDownloadProgress;
                         if (!IsEngineImporterVisible) EngineBinaryDownloadSummary = message;
                     });
-                });
+                }, context.BeginInstallationAsync);
                 result = await _epicBinaryEngineBackend.DownloadAsync(
                         release,
                         targetDirectory,
@@ -10283,7 +10293,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }) { IsDownload = true });
         var snapshot = _taskScheduler.GetSnapshot(handle.Id);
         var download = new EngineDownloadCardViewModel(release, targetDirectory, snapshot, CancelTask,
-            () => ShowSection(PageSection.Tasks), () => EnqueueEpicEngineDownloadAsync(release, targetDirectory));
+            () => ShowSection(_taskScheduler.GetSnapshot(handle.Id).IsDownload ? PageSection.Tasks : PageSection.Actions),
+            () => EnqueueEpicEngineDownloadAsync(release, targetDirectory));
         EpicEngineDownloads.Add(download);
         IsEpicEngineDownloadActive = true;
         // Show the task immediately, even before the scheduler's coalesced UI notification.
@@ -12048,6 +12059,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         ReplaceCatalog(_currentEngines, _currentUnrealProjects);
         ReplaceLocalEngineCatalog(_currentLocalSnapshots);
+        ReconcileEngineInventory();
         ReplacePluginCatalog(_currentPlugins);
         ReplaceLocalEnginePackageCatalog(_currentLocalPackageSnapshots);
         ApplyEngineFamilyFilters();
@@ -12127,6 +12139,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         ReplaceCatalog(engines, projects);
         ReplaceLocalEngineCatalog(localSnapshots);
+        ReconcileEngineInventory();
         ReplaceLocalEnginePackageInstallHistory(localPackageHistory);
         ReplaceLocalEnginePackageRemovalHistory(localPackageRemovalHistory);
         await LoadFabImportHistoryAsync().ConfigureAwait(true);
@@ -12233,6 +12246,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var selectedProjectId = SelectedPresetProject?.Project.Id;
         var selectedFabProjectId = SelectedFabProject?.Project.Id;
+        var previousCards = Engines.ToLookup(card => card.Path, StringComparer.OrdinalIgnoreCase);
         _currentEngines = engines;
         _currentUnrealProjects = projects;
         RebuildProjectCreationEngines();
@@ -12260,6 +12274,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 UnregisterEngineAsync,
                 OpenUnrealEngineDetails,
                 ShowError));
+            var card = Engines[^1];
+            if (previousCards[card.Path].FirstOrDefault() is { } previous && previous.Engine.Changelist == engine.Changelist && previous.Engine.Version == engine.Version && previous.Engine.Type == engine.Type)
+            {
+                card.EngineGitStatus = previous.EngineGitStatus;
+                card.EngineGitMessage = previous.EngineGitMessage;
+                if (card.IsOfficialEpic && previous.IsInstallationAvailable)
+                    card.ApplyOfficialUpdate(previous.OfficialUpdateLabel, previous.OfficialUpdateAvailable);
+            }
         }
         var installedEngineVersions = engines
             .Where(engine => engine.Health != EngineHealth.Broken)
@@ -12745,6 +12767,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void ReplaceToolchainSnapshot(ToolchainSnapshot snapshot)
     {
+        snapshot = CurrentToolchains(snapshot);
         _currentToolchainSnapshot = snapshot;
         RefreshPrerequisiteRemediation(snapshot);
         ToolchainInstallations.Clear();
@@ -12834,7 +12857,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         ReplaceStorageSnapshot(snapshot);
         StorageStatusSummary =
-            $"{snapshot.Entries.Count} emplacement(s) · {StorageReclaimableSize} récupérable(s) · " +
+            $"{StorageEntries.Count} emplacement(s) · {StorageReclaimableSize} récupérable(s) · " +
             $"{StorageWarningCount} résultat(s) à vérifier · cache actualisé";
         StatusMessage = "Inventaire Stockage actualisé.";
         // A background scan must not navigate away from the current page.
@@ -12842,6 +12865,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void ReplaceStorageSnapshot(StorageSnapshot snapshot)
     {
+        snapshot = CurrentStorage(snapshot);
         _currentStorageSnapshot = snapshot;
         IndexResourceMeasurements(snapshot);
         RebuildAssetStoredSizes();
@@ -14262,7 +14286,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 line.Channel == ProcessOutputChannel.StandardError ? "ERR" : "OUT",
                 "Git",
                 line.Text);
-            Dispatcher.UIThread.Post(() =>
+            UiDispatcher.UIThread.Post(() =>
             {
                 GitLogs.Add(new GitLogItemViewModel(line));
                 while (GitLogs.Count > 1_000)
@@ -14515,7 +14539,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _pendingTaskUpdates.Add(eventArgs.Task.Id);
             if (!postRefresh) return;
         }
-        Dispatcher.UIThread.Post(RefreshChangedTasks);
+        UiDispatcher.UIThread.Post(RefreshChangedTasks);
     }
 
     private void RefreshChangedTasks()
@@ -14672,32 +14696,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void OpenUnrealEngineDetails(EngineCardViewModel engine)
     {
+        if (_pendingEngineUpdate is not null && !SameWorkspaceKey(_pendingEngineUpdate.Path, engine.Path))
+            CancelOfficialEngineUpdateCommand.Execute(null);
         SelectedLocalEngineDetails = null;
         SelectedEngineDetails = engine;
         ResetEngineIdentityEditor();
         _ = InspectSelectedEngineGitAsync(false);
         EngineDetailsTab = 0;
         SetEngineInstallationEditing(false);
-        EngineComponentUpdateStatus = engine.IsOfficialEpic
-            ? "Modifier permet d’ajouter les composants absents depuis le manifest Epic officiel."
-            : "Les composants des moteurs source ou personnalisés se gèrent avec Setup et la toolchain.";
         RefreshSelectedEngineToolchains();
         ShowSection(PageSection.EngineDetails);
     }
 
     private void SetEngineInstallationEditing(bool editing)
     {
-        if (SelectedEngineDetails?.IsOfficialEpic != true)
-        {
-            editing = false;
-        }
-        SelectedEngineDetails?.SetInstallationOptionsEditing(editing);
+        var engine = SelectedEngineDetails;
+        editing &= engine is { IsOfficialEpic: true } && !_updatingEnginePaths.Contains(engine.Path);
+        engine?.SetInstallationOptionsEditing(editing);
         IsEngineInstallationEditing = editing;
-        if (editing)
-        {
-            EngineComponentUpdateStatus =
-                "Cochez les composants absents à télécharger. Les composants déjà installés sont conservés.";
-        }
+        EngineComponentUpdateStatus = editing
+            ? "Cochez les composants à ajouter. Les composants installés sont conservés."
+            : engine?.IsOfficialEpic != true
+                ? "Les composants des moteurs source ou personnalisés se gèrent avec Setup et la toolchain."
+                : "Modifier permet d’ajouter des composants. Vous pouvez mettre plusieurs moteurs en file d’attente.";
+        if (!editing && engine is not null && _engineChangeTasks.TryGetValue(engine.Path, out var id)
+            && _taskRows.TryGetValue(id, out var row))
+            ShowEngineChangeStatus(row);
+        NotifyEngineChangeCommands();
     }
 
     private async Task UpdateSelectedEngineComponentsAsync()
@@ -14720,76 +14745,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        IsEpicBusy = true;
-        EngineComponentUpdateStatus = "Recherche du manifest officiel correspondant…";
-        var version = $"{selected.Engine.Version.Major}.{selected.Engine.Version.Minor}";
-        EpicBinaryEngineComponentUpdateResult? result = null;
-        try
-        {
-            var releases = await _epicBinaryEngineBackend.GetAvailableReleasesAsync()
-                .ConfigureAwait(true);
-            var release = releases.FirstOrDefault(item =>
-                              string.Equals(
-                                  NormalizeEngineVersion(item.Version),
-                                  NormalizeEngineVersion(version),
-                                  StringComparison.OrdinalIgnoreCase))
-                          ?? throw new InvalidOperationException(
-                              $"Epic n’a retourné aucun manifest officiel pour Unreal Engine {version}.");
-            var handle = _taskScheduler.Enqueue(new HubTaskDefinition(
-                "Moteurs · Epic",
-                $"Modifier {selected.DisplayName}",
-                [EngineTaskLink(selected.Path, selected.DisplayName)],
-                async (context, cancellationToken) =>
-                {
-                    var transfer = new CyEngineHub.Core.Marketplaces.DownloadProgressText();
-                    var progress = new InlineProgress<EpicBinaryEngineDownloadProgress>(value =>
-                    {
-                        var message = transfer.Format(value.Message, value.DownloadedBytes, value.TotalBytes, value.CachedBytes);
-                        context.Report(value.Fraction, message);
-                        Dispatcher.UIThread.Post(() => EngineComponentUpdateStatus = message);
-                    });
-                    result = await _epicBinaryEngineBackend.UpdateComponentsAsync(
-                            release,
-                            selected.Engine.RootPath,
-                            components,
-                            progress,
-                            cancellationToken)
-                        .ConfigureAwait(false);
-                }));
-            var completed = await handle.Completion.ConfigureAwait(true);
-            if (completed.Status == HubTaskStatus.Canceled)
-            {
-                EngineComponentUpdateStatus =
-                    "Mise à jour annulée · le cache vérifié est conservé pour la reprise.";
-                return;
-            }
-            if (completed.Status == HubTaskStatus.Failed || result is null)
-            {
-                EngineComponentUpdateStatus = $"Échec de la mise à jour : {completed.Error}";
-                return;
-            }
-
-            EngineComponentUpdateStatus =
-                $"{result.InstalledFileCount:N0} fichier(s) installé(s) · build {result.BuildVersion}.";
-            AppendRawLog(
-                "INFO",
-                "Engines/Epic",
-                $"Composants {string.Join(", ", result.Components)} ajoutés à {result.DestinationDirectory}.");
-            SetEngineInstallationEditing(false);
-            await RefreshCatalogAsync().ConfigureAwait(true);
-            var refreshed = Engines.FirstOrDefault(item =>
-                string.Equals(item.Engine.RootPath, result.DestinationDirectory, StringComparison.OrdinalIgnoreCase));
-            if (refreshed is not null)
-            {
-                OpenUnrealEngineDetails(refreshed);
-                EngineComponentUpdateStatus =
-                    $"Mise à jour terminée · {result.InstalledFileCount:N0} fichier(s) vérifié(s).";
-            }
-        }
-        finally
-        {
-            IsEpicBusy = false;
-        }
+        await QueueEngineChangeAsync(selected, components).ConfigureAwait(true);
     }
 
     private void OpenLocalEngineDetails(LocalEngineInstallationCardViewModel engine)
@@ -14953,13 +14909,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             line += $" · écriture disque impossible : {exception.Message}";
         }
 
-        if (Dispatcher.UIThread.CheckAccess())
+        if (UiDispatcher.UIThread.CheckAccess())
         {
             AppendRawLogToView(line);
         }
         else
         {
-            Dispatcher.UIThread.Post(() => AppendRawLogToView(line));
+            UiDispatcher.UIThread.Post(() => AppendRawLogToView(line));
         }
     }
 
@@ -15030,7 +14986,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         entry.Text.Contains(RawLogSearchQuery.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private void RequestRawLogScroll() =>
-        Dispatcher.UIThread.Post(() => RawLogScrollRequested?.Invoke(this, EventArgs.Empty));
+        UiDispatcher.UIThread.Post(() => RawLogScrollRequested?.Invoke(this, EventArgs.Empty));
 
     private void NotifySectionProperties()
     {

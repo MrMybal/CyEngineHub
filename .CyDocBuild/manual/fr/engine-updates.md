@@ -5,7 +5,7 @@ description: Appliquez un patch Unreal officiel et comprenez ses besoins disque.
 section: Moteurs et projets
 parent: engines
 order: 3
-sourceRevision: 3
+sourceRevision: 5
 kind: guide
 previous: engines
 next: engines
@@ -14,11 +14,22 @@ next: engines
 
 Les patchs moteur sont distincts des [mises à jour de CyEngineHub](doc:app-updates). Une installation officielle utilise les métadonnées de distribution Epic ; un moteur source/Git suit son dépôt. L’affichage d’une nouvelle révision ne prouve pas son installation.
 
+## Ajouter des composants à plusieurs moteurs {#queue-engine-components}
+
+1. Fermez l’éditeur du moteur concerné. Dans **Moteurs**, ouvrez sa fiche, puis **Options d’installation → Modifier**.
+2. Cochez les composants voulus et cliquez sur **Ajouter à la file**. Ouvrez aussitôt la fiche du moteur suivant et répétez ces étapes.
+3. Suivez les transferts dans **Téléchargements**. La limite choisie dans **Paramètres → Téléchargements** est commune aux moteurs Unreal, à leurs composants, à Fab et à Megascans. Vous pouvez lancer des demandes pour différents moteurs en parallèle. Une seule modification par installation peut être en attente ou en cours.
+4. Après le dernier bloc, l’opération passe dans **Actions**. Une place de téléchargement se libère immédiatement, même si les fichiers attendent encore une place sur le disque. Chaque phase affiche son propre pourcentage. Attendez la fin de l’installation avant de relancer l’éditeur.
+
+Le hub accepte deux installations simultanées par disque local et quatre au total. Un patch peut encore télécharger des blocs pendant la préparation de ses différences. Il libère sa place de transfert avant d’appliquer les modifications au moteur.
+
+En cas d’échec, lisez le détail en rouge dans la file. Un clic droit permet de copier l’erreur. Cliquez sur **Reprendre** pour relancer la sélection du moteur concerné avec le cache vérifié. Après un redémarrage du hub, sélectionnez à nouveau les composants pour réutiliser ce cache.
+
 ## Appliquer un patch {#apply-a-patch}
 
 1. Connectez Epic/Fab, ouvrez la fiche du moteur précis et vérifiez sa révision officielle. Utilisez l’action de mise à jour de la fiche ou du menu contextuel lorsqu’une révision supérieure est disponible.
 2. Fermez les éditeurs et compilations utilisant cette installation. Contrôlez le dossier existant affiché, pas le chemin d’une seconde installation.
-3. Confirmez. Suivez Actions et le plan de patch dans la fiche moteur.
+3. Confirmez. Suivez le transfert dans **Téléchargements**, puis l’installation dans **Actions**. Le plan de patch figure dans la fiche moteur.
 4. Après réussite, actualisez la découverte et vérifiez Build.version/la version du moteur. Rouvrez l’éditeur seulement lorsque la tâche est terminée.
 
 ```diagram

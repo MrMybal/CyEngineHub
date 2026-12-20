@@ -75,6 +75,12 @@ public sealed partial class MainWindowViewModel
         var card = SelectedEngineDetails;
         if (card is null || card.IsOfficialEpic || EngineGitBusy) return;
         EngineGitBusy = true;
+        try { await InspectEngineGitAsync(card, fetch).ConfigureAwait(true); }
+        finally { EngineGitBusy = false; _checkOfficialEngineUpdatesCommand?.NotifyCanExecuteChanged(); }
+    }
+
+    private async Task InspectEngineGitAsync(EngineCardViewModel card, bool fetch)
+    {
         card.EngineGitMessage = fetch ? "Vérification distante en cours…" : "Lecture du dépôt local…";
         try
         {
@@ -86,6 +92,13 @@ public sealed partial class MainWindowViewModel
         {
             card.EngineGitMessage = error is OperationCanceledException ? "Vérification interrompue après le délai maximal ; état distant inconnu." : error.Message;
         }
-        finally { EngineGitBusy = false; }
+        finally
+        {
+            if (Engines.FirstOrDefault(item => item.Path == card.Path && !item.IsOfficialEpic) is { } current && current != card)
+            {
+                current.EngineGitMessage = card.EngineGitMessage;
+                current.EngineGitStatus = card.EngineGitStatus;
+            }
+        }
     }
 }

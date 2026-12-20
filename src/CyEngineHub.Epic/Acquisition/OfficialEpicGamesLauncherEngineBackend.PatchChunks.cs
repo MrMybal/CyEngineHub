@@ -58,7 +58,7 @@ public sealed partial class OfficialEpicGamesLauncherEngineBackend
             if (_owner.PatchFreeSpace(_cache) < reserved)
                 throw new IOException($"Espace insuffisant pour la fenêtre de chunks du patch : {EpicEnginePatchPlan.Size(reserved)} requis. L’installation n’a pas été remplacée.");
             var report = new PatchProgress(value => _progress?.Report(new(Fraction, value.Message,
-                Downloaded + value.DownloadedBytes - value.CachedBytes, Math.Max(_plan.EstimatedDownloadBytes, Downloaded + value.DownloadedBytes - value.CachedBytes)) { PatchPlan = _plan }));
+                Downloaded + value.DownloadedBytes - value.CachedBytes, Math.Max(_plan.EstimatedDownloadBytes, Downloaded + value.DownloadedBytes - value.CachedBytes)) { PatchPlan = _plan, IsTransferring = value.IsTransferring }));
             var (bytes, cached) = await _owner.DownloadChunksAsync(window, _cache, window.Sum(chunk => chunk.DownloadSize), 1, report, token).ConfigureAwait(false);
             Downloaded += bytes - cached; Cached += cached;
             return EpicManifestParser.ParseChunk(await File.ReadAllBytesAsync(path, token).ConfigureAwait(false), _manifest.Chunks[id]);

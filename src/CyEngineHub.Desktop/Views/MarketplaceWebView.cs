@@ -1,8 +1,4 @@
 using System.Runtime.InteropServices;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Platform;
-using Avalonia.Threading;
 using Microsoft.Web.WebView2.Core;
 using CyEngineHub.Core.Marketplaces;
 using System.Diagnostics;
@@ -12,7 +8,7 @@ using CyEngineHub.Fab.Remote;
 namespace CyEngineHub.Desktop.Views;
 
 /// <summary>Official website rendered locally; scoped read-only Fab library transport, no credential export or host commands.</summary>
-public sealed class MarketplaceWebView : NativeControlHost, IDisposable
+public sealed class MarketplaceWebView : SdlWebView, IDisposable
 {
     public async Task<string> ReadFabLibraryPageAsync(string path, CancellationToken cancellationToken)
     {
@@ -70,7 +66,7 @@ public sealed class MarketplaceWebView : NativeControlHost, IDisposable
     private readonly HashSet<CoreWebView2DownloadOperation> _downloads = [];
     private readonly Dictionary<CoreWebView2DownloadOperation, DownloadTelemetry> _telemetry = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly DispatcherTimer _progressTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly UiTimer _progressTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private CoreWebView2Controller? _controller;
     private IntPtr _window;
     private bool _disposed;
@@ -84,8 +80,7 @@ public sealed class MarketplaceWebView : NativeControlHost, IDisposable
         _registerDownload = registerDownload;
         _sharedEnvironment = environment;
         _progressTimer.Tick += (_, _) => PublishActiveDownloads();
-        Focusable = true;
-        SizeChanged += (_, _) => Dispatcher.UIThread.Post(UpdateBounds);
+
     }
 
     public Task<CoreWebView2?> Ready => _ready.Task;
@@ -110,29 +105,24 @@ public sealed class MarketplaceWebView : NativeControlHost, IDisposable
 
     private static bool IsAllowedNavigation(string value) => MarketplaceBrowserPolicy.CanNavigate(value);
 
-    protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
+    internal override nint Attach(nint parent)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Le navigateur intégré nécessite Windows.");
         _window = NativeMethods.CreateWindowEx(0, "static", "", 0x56010000,
-            0, 0, 1, 1, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            0, 0, 1, 1, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (_window == IntPtr.Zero) throw new InvalidOperationException("Création de la fenêtre web impossible.");
         var handle = _window;
-        Dispatcher.UIThread.Post(() => _ = InitializeAsync(handle));
-        return new PlatformHandle(handle, "HWND");
+        UiDispatcher.UIThread.Post(() => _ = InitializeAsync(handle));
+        return handle;
     }
 
-    protected override void DestroyNativeControlCore(IPlatformHandle control)
+    internal override void Detach()
     {
         StopBrowser();
-        if (OperatingSystem.IsWindows()) NativeMethods.DestroyWindow(control.Handle);
+        if (OperatingSystem.IsWindows()) NativeMethods.DestroyWindow(_window);
         _window = IntPtr.Zero;
     }
 
-    protected override void OnGotFocus(FocusChangedEventArgs e)
-    {
-        base.OnGotFocus(e);
-        _controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);
-    }
 
     private async Task InitializeAsync(IntPtr handle)
     {
@@ -163,7 +153,7 @@ public sealed class MarketplaceWebView : NativeControlHost, IDisposable
             web.WindowCloseRequested += OnWindowCloseRequested;
             web.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
             web.ServerCertificateErrorDetected += (_, args) => args.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
-            web.ProcessFailed += (_, _) => Dispatcher.UIThread.Post(() =>
+            web.ProcessFailed += (_, _) => UiDispatcher.UIThread.Post(() =>
             {
                 StopBrowser();
                 Report("Le navigateur a rencontré une erreur. Fermez puis rouvrez cette fenêtre.");
@@ -207,7 +197,7 @@ public sealed class MarketplaceWebView : NativeControlHost, IDisposable
 
     private void OnHistoryChanged(object? sender, object args) => BrowserStateChanged?.Invoke(this, EventArgs.Empty);
     private void OnWindowCloseRequested(object? sender, object args) =>
-        Dispatcher.UIThread.Post(() => CloseRequested?.Invoke(this, EventArgs.Empty));
+        UiDispatcher.UIThread.Post(() => CloseRequested?.Invoke(this, EventArgs.Empty));
 
     private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs args)
     {
@@ -333,7 +323,7 @@ public sealed class MarketplaceWebView : NativeControlHost, IDisposable
         if (!_disposed) StatusChanged?.Invoke(this, message);
     }
 
-    private void UpdateBounds()
+    internal override void UpdateBounds()
     {
         if (_disposed || _controller is null || _window == IntPtr.Zero || !OperatingSystem.IsWindows()) return;
         if (NativeMethods.GetClientRect(_window, out var rect))

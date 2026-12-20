@@ -1,14 +1,8 @@
+using CyEngineHub.Desktop;
 using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media.Imaging;
-using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using CyEngineHub.Core.Tasks;
 using CyEngineHub.Desktop.ViewModels;
 using CyEngineHub.Desktop.Views;
@@ -20,10 +14,6 @@ using CyEngineHub.Infrastructure.Persistence;
 using CyEngineHub.Unreal.Integration;
 using CyEngineHub.Unreal.Registration;
 
-sealed class TestApp : Application
-{
-    public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new FluentTheme()); }
-}
 sealed class Registration : IUnrealEngineRegistrationService
 {
     public UnrealEngineRegistration? FindByRoot(string p) => null;
@@ -77,15 +67,15 @@ static class Program
     [STAThread] static void Main(string[] args)
     {
         Directory.CreateDirectory(Output);
-        AppBuilder.Configure<TestApp>().UsePlatformDetect().SetupWithoutStarting();
+        using var desktop = new SdlApplication();
         using var stop = new CancellationTokenSource();
-        Dispatcher.UIThread.Post(async () =>
+        UiDispatcher.UIThread.Post(async () =>
         {
             try { await Run(args.Contains("--live", StringComparer.Ordinal)); }
             catch (Exception ex) { Console.WriteLine(ex); Environment.ExitCode = 1; }
             finally { stop.Cancel(); }
         });
-        Dispatcher.UIThread.MainLoop(stop.Token);
+        desktop.Run(stop.Token);
     }
 
     static async Task Run(bool live)
@@ -130,30 +120,20 @@ static class Program
             Check(live ? vm.QuixelCollectionCards.Count > 0 : vm.QuixelCollectionCards.Count == 208, "Paginated collections catalog loaded");
             await Task.Delay(live ? 3000 : 250);
             await Capture(window, "collections");
-            ListBox? list = null;
-            if (ImGuiDiagnostics.IsHosted(window))
-            {
-                await ImGuiDiagnostics.FramesAsync(window);
-                Check(ImGuiDiagnostics.VisibleRows(window, "QuixelCollectionCards") is > 0 and < 25, "Only visible ImGui collection rows are built");
-                Check(ImGuiDiagnostics.Elements(window).Contains("library-subtab-selected/collections"), "Collections is styled as the selected tab, not the external Fab action");
-                var pane = ImGuiDiagnostics.ElementBounds(window, "list-pane/QuixelCollectionCards");
-                Check(pane.W - pane.Y > window.Height / 2, "Megascans collections use the remaining page height instead of a fixed short list");
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/images");
-                Check(ImGuiDiagnostics.Elements(window).Contains("minimal/card/QuixelCollectionCards/0"), "Megascans collections support image and name mode");
-                await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "collections-image-name.png"));
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/rows");
-                Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-local-row/", StringComparison.Ordinal)) &&
-                    ImGuiDiagnostics.VisibleRows(window, "QuixelCollectionCards") < 25, "Megascans collections have virtualized text rows");
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/thumbs");
-                Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-row-image/QuixelCollectionCards/", StringComparison.Ordinal)), "Megascans collection rows can show small thumbnails");
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/large");
-            }
-            else
-            {
-                var panel = window.GetVisualDescendants().OfType<QuixelCollectionsPanel>().Single();
-                list = panel.GetVisualDescendants().OfType<ListBox>().Single();
-                Check(list.GetVisualDescendants().OfType<ListBoxItem>().Count() < 25, "Only visible collection rows are built");
-            }
+            await ImGuiDiagnostics.FramesAsync(window);
+            Check(ImGuiDiagnostics.VisibleRows(window, "QuixelCollectionCards") is > 0 and < 25, "Only visible ImGui collection rows are built");
+            Check(ImGuiDiagnostics.Elements(window).Contains("library-subtab-selected/collections"), "Collections is styled as the selected tab, not the external Fab action");
+            var pane = ImGuiDiagnostics.ElementBounds(window, "list-pane/QuixelCollectionCards");
+            Check(pane.W - pane.Y > window.Height / 2, "Megascans collections use the remaining page height instead of a fixed short list");
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/images");
+            Check(ImGuiDiagnostics.Elements(window).Contains("minimal/card/QuixelCollectionCards/" + MainWindowViewModel.ResourceIdentity(vm.QuixelCollectionCards[0])), "Megascans collections support image and name mode");
+            await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "collections-image-name.png"));
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/rows");
+            Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-local-row/", StringComparison.Ordinal)) &&
+                ImGuiDiagnostics.VisibleRows(window, "QuixelCollectionCards") < 25, "Megascans collections have virtualized text rows");
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/thumbs");
+            Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-row-image/QuixelCollectionCards/", StringComparison.Ordinal)), "Megascans collection rows can show small thumbnails");
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/large");
             if (live)
             {
                 Check(vm.QuixelCollectionCards.Any(c => c.HasThumbnail), "Live publisher cover images loaded asynchronously");
@@ -167,24 +147,19 @@ static class Program
             vm.QuixelCollectionsSearch = "no-such-collection";
             Check(vm.HasNoQuixelCollections, "Empty search result state");
             vm.QuixelCollectionsSearch = "";
-            if (ImGuiDiagnostics.IsHosted(window)) ImGuiDiagnostics.ScrollListToEnd(window, "QuixelCollectionCards");
-            else list!.ScrollIntoView(vm.QuixelCollectionCards[^1]);
+            ImGuiDiagnostics.ScrollListToEnd(window, "QuixelCollectionCards");
             await Task.Delay(250);
-            Check(ImGuiDiagnostics.IsHosted(window) ? ImGuiDiagnostics.VisibleRows(window, "QuixelCollectionCards") < 25
-                : list!.GetVisualDescendants().OfType<ListBoxItem>().Count() < 25, "Scrolling keeps realization bounded");
+            Check(ImGuiDiagnostics.VisibleRows(window, "QuixelCollectionCards") < 25, "Scrolling keeps realization bounded");
             await Call(vm, "OpenQuixelCollectionAsync", "collection-0");
             Check(vm.IsQuixelCollectionScopeVisible && vm.IsRemoteMarketplaceContentVisible, "Collection opens regular asset catalog");
             Check(SourceAssets(vm).Select(a => a.AssetId).SequenceEqual(["owned0001", "owned0002"]), "Only owned collection assets shown");
             Check(vm.QuixelCollectionScopeSummary.StartsWith("2 / 3", StringComparison.Ordinal), "Membership versus owned count is explicit");
-            if (ImGuiDiagnostics.IsHosted(window))
-            {
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/rows");
-                Check(ImGuiDiagnostics.Elements(window).Contains("library-row/owned0001"), "Megascans assets use the same sortable row view as Fab");
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/thumbs");
-                Check(ImGuiDiagnostics.Elements(window).Contains("library-row-image/asset/owned0001"), "Megascans assets support thumbnail rows");
-                await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "assets-thumbnail-rows.png"));
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/large");
-            }
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/rows");
+            Check(ImGuiDiagnostics.Elements(window).Contains("library-row/owned0001"), "Megascans assets use the same sortable row view as Fab");
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/thumbs");
+            Check(ImGuiDiagnostics.Elements(window).Contains("library-row-image/asset/owned0001"), "Megascans assets support thumbnail rows");
+            await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "assets-thumbnail-rows.png"));
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/large");
             await Capture(window, "collection-assets");
             vm.ShowQuixelAssetsTabCommand.Execute(null);
             Check(SourceAssets(vm).Count() == 18800, "Mes assets restores full library");
@@ -232,12 +207,6 @@ static class Program
         var until = DateTime.UtcNow.AddSeconds(30);
         while (!predicate()) { if (DateTime.UtcNow >= until) throw new TimeoutException(); await Task.Delay(30); }
     }
-    static async Task Capture(Window window, string name)
-    {
-        if (ImGuiDiagnostics.IsHosted(window)) { await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, name + ".png")); return; }
-        await Task.Delay(250);
-        using var bitmap = new RenderTargetBitmap(new PixelSize(1380, 870));
-        bitmap.Render(window);
-        bitmap.Save(Path.Combine(Output, name + ".png"), PngBitmapEncoderOptions.Default);
-    }
+    static Task Capture(SdlWindow window, string name) =>
+        ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, name + ".png"));
 }

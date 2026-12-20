@@ -1,6 +1,4 @@
 using System.Runtime.InteropServices;
-using Avalonia.Controls;
-using Avalonia.Input;
 using CyEngineHub.Desktop.ImGui;
 using CyEngineHub.Desktop.ViewModels;
 using SkiaSharp;
@@ -8,6 +6,9 @@ using SkiaSharp;
 static partial class Program
 {
     static bool CyUiOnly;
+
+    [DllImport("user32")] private static extern bool PostMessageW(nint hwnd, uint message, nuint wParam, nint lParam);
+    [DllImport("user32")] private static extern int GetMenuItemCount(nint menu);
 
     // Check the two lines separately on the actual composited background. An
     // opaque syntax-highlight colour in place of CyUI's selection fails here.
@@ -45,6 +46,44 @@ static partial class Program
 
     static async Task TestCyUiMigration(Window window, MainWindowViewModel vm)
     {
+        var references = typeof(SdlApplication).Assembly.GetReferencedAssemblies();
+        Check(references.Any(r => r.Name == "SDL3-CS") &&
+              !references.Any(r => r.Name!.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase)),
+              "Desktop uses the SDL3 host without a legacy framework reference");
+        Check(!OperatingSystem.IsWindows() || window.NativeHandle != 0, "The active SDL window exposes its native handle");
+        var tools = new CyEngineHub.Desktop.Views.ExtensionHubWindow { DataContext = vm, ShowActivated = false,
+            ShowInTaskbar = false, Position = new(-3000, -3000) };
+        tools.Show(window);
+        await ImGuiDiagnostics.FramesAsync(tools);
+        Check(window.OwnedWindows.Contains(tools) && ImGuiDiagnostics.Elements(tools).Count > 0,
+            "The secondary CyUI window renders in its own SDL context");
+        tools.Close();
+        await ImGuiDiagnostics.FramesAsync(window);
+        Check(!window.OwnedWindows.Any() && ImGuiDiagnostics.Elements(window).Count > 0,
+            "Closing a secondary SDL window preserves the main context");
+        if (OperatingSystem.IsWindows())
+        {
+            await using var app = new App();
+            var main = typeof(App).GetField("_mainWindow", Private)!;
+            main.SetValue(app, window);
+            Call(app, "ConfigureTrayIcon", vm);
+            var tray = typeof(App).GetField("_tray", Private)!.GetValue(app)!;
+            Check(tray != null, "Windows tray icon attaches to the SDL window");
+            var menu = (nint)tray!.GetType().GetField("_menu", Private)!.GetValue(tray)!;
+            Check(menu != 0 && GetMenuItemCount(menu) == 2, "The Windows tray provides Open and Quit");
+            try
+            {
+                var closing = new System.ComponentModel.CancelEventArgs();
+                Call(app, "OnMainWindowClosing", window, closing);
+                Check(closing.Cancel && !window.IsVisible, "Closing to tray preserves the SDL window");
+                Check(PostMessageW(window.NativeHandle, 0x8043, 1, 0x0203), "Double-click sent to the shell callback");
+                for (var attempt = 0; attempt < 80 && !window.IsVisible; attempt++) await Task.Delay(20);
+                Check(window.IsVisible, "Tray double-click restores the hidden SDL window");
+                await ImGuiDiagnostics.FramesAsync(window);
+                Check(window.IsVisible && ImGuiDiagnostics.Elements(window).Count > 0, "Restored window still renders CyUI");
+            }
+            finally { main.SetValue(app, null); }
+        }
         var runtime = typeof(ImGuiDiagnostics).Assembly.GetType("CyEngineHub.Desktop.ImGui.CyUiNative", throwOnError: true)!;
         object NativeValue(string name) => runtime.GetMethod(name, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, null)!;
         string NativeString(string name) => Marshal.PtrToStringUTF8((nint)NativeValue(name))!;
@@ -85,18 +124,18 @@ static partial class Program
         await ImGuiDiagnostics.ClickAsync(window, "command/EditManagedProjectProfileCommand");
         var original = vm.ProjectProfileName;
         await ImGuiDiagnostics.ClickAsync(window, "field/ProjectProfileName", horizontal: .8f);
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
         await ImGuiDiagnostics.TextAsync(window, "Draft not saved");
         Check(vm.ProjectProfileName == original, "Inspector drafts do not mutate application data before commit");
         await ImGuiDiagnostics.EscapeAsync(window);
         Check(vm.ProjectProfileName == original && vm.IsProjectProfileEditorVisible, "Escape cancels an Inspector edit without closing its parent dialog");
         await ImGuiDiagnostics.ClickAsync(window, "field/ProjectProfileName", horizontal: .8f);
-        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
-        await ImGuiDiagnostics.TextAsync(window, "Committed profile");
-        await ImGuiDiagnostics.KeyAsync(window, Key.Z, KeyModifiers.Control);
-        await ImGuiDiagnostics.KeyAsync(window, Key.Y, KeyModifiers.Control);
+        await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
+        await ImGuiDiagnostics.TextAsync(window, "Profil enregistré à Noël");
+        await ImGuiDiagnostics.KeyAsync(window, Key.Z, KeyModifiers.Ctrl);
+        await ImGuiDiagnostics.KeyAsync(window, Key.Y, KeyModifiers.Ctrl);
         await ImGuiDiagnostics.KeyAsync(window, Key.Tab);
-        Check(vm.ProjectProfileName == "Committed profile", "Inspector keeps text Undo/Redo and commits once on keyboard deactivation");
+        Check(vm.ProjectProfileName == "Profil enregistré à Noël", "Inspector keeps accented UTF-8 input and Undo/Redo and commits once on keyboard deactivation");
         await ImGuiDiagnostics.CaptureAsync(window, Path.Combine(Output, "cyui-inspector-light.png"));
         await ImGuiDiagnostics.ClickAsync(window, "command/CloseProjectProfileEditorCommand");
         vm.InterfaceLanguage = "Français";

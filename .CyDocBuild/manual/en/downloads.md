@@ -5,14 +5,14 @@ description: Set transfer limits, resume supported downloads and diagnose waitin
 section: Assets and libraries
 parent: library
 order: 12
-revision: 5
+revision: 6
 kind: guide
 previous: fab
 next: install
 ---
 # Downloads, resume and concurrency {#downloads-resume-and-concurrency}
 
-Two settings govern different resources: the global number of simultaneous library downloads, and native Fab/Megascans connections per download. More connections do not necessarily improve speed; server limits, compression, CPU and disk can dominate.
+Unreal, Fab and Megascans share the simultaneous download limit. Set connections per transfer separately for each source. When [an engine or its components](doc:engine-updates) move to Actions, another transfer can start while installation continues.
 
 ## Configure transfers {#configure-transfers}
 

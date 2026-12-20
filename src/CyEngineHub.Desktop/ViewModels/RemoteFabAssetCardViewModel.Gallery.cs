@@ -1,4 +1,3 @@
-using Avalonia.Media.Imaging;
 
 namespace CyEngineHub.Desktop.ViewModels;
 
@@ -16,9 +15,8 @@ public sealed partial class RemoteFabAssetCardViewModel
         !_galleryDetailsAvailable ? "Images du catalogue · galerie complète indisponible" :
         GalleryImages.Count == 0 ? "Aucune image disponible" : GalleryImages.Count == 1 ? "1 image disponible" : $"{GalleryImages.Count} images disponibles");
 
-    private static Uri[] NormalizeGalleryUris(IEnumerable<Uri> uris) => uris
-        .Where(uri => uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo))
-        .Distinct().Take(32).ToArray();
+    private static Uri[] NormalizeGalleryUris(IEnumerable<Uri> uris) =>
+        CyEngineHub.Fab.Remote.FabGalleryImages.SelectBest(uris);
 
     private void RebuildGallery()
     {
@@ -59,7 +57,7 @@ public sealed partial class RemoteFabAssetCardViewModel
     public void RetryGalleryImages()
     {
         if (_disposed) return;
-        foreach (var entry in GalleryImages.Where(entry => entry.Image is null && !entry.IsLoading)) entry.LoadStarted = false;
+        foreach (var entry in GalleryImages.Where(entry => entry.Image is null && !entry.IsLoading)) { entry.LoadStarted = false; entry.RetryAfter = default; }
         SelectGalleryImage(_selectedGalleryIndex, retry: true);
     }
 
@@ -68,7 +66,7 @@ public sealed partial class RemoteFabAssetCardViewModel
     {
         if (_disposed || index < 0 || index >= GalleryImages.Count) return;
         var entry = GalleryImages[index];
-        if (entry.LoadStarted) return;
+        if (entry.LoadStarted || entry.RetryAfter > DateTime.UtcNow) return;
         entry.LoadStarted = true;
         entry.IsLoading = true;
         _ = LoadGalleryThumbnailAsync(entry);
@@ -76,7 +74,7 @@ public sealed partial class RemoteFabAssetCardViewModel
 
     private async Task LoadGalleryThumbnailAsync(FabGalleryImageViewModel entry)
     {
-        Bitmap? image = null;
+        HubImage? image = null;
         try
         {
             image = await _loadGalleryThumbnail(entry.Uri, entry.Cancellation.Token).ConfigureAwait(true);
@@ -87,12 +85,20 @@ public sealed partial class RemoteFabAssetCardViewModel
         catch (OperationCanceledException) { image?.Dispose(); }
         catch (Exception exception) when (exception is HttpRequestException or IOException or UnauthorizedAccessException or ArgumentException)
         { image?.Dispose(); }
-        finally { entry.IsLoading = false; }
+        finally
+        {
+            entry.IsLoading = false;
+            if (entry.Image is null)
+            {
+                entry.LoadStarted = false;
+                entry.RetryAfter = DateTime.UtcNow.AddSeconds(30);
+            }
+        }
     }
 
     private async Task LoadSelectedGalleryImageAsync(FabGalleryImageViewModel entry, int generation, CancellationToken token)
     {
-        Bitmap? image = null;
+        HubImage? image = null;
         try
         {
             image = await _loadPreview(entry.Uri, token).ConfigureAwait(true);
@@ -139,7 +145,8 @@ public sealed partial class RemoteFabAssetCardViewModel
 public sealed class FabGalleryImageViewModel(Uri uri) : IDisposable
 {
     public Uri Uri { get; } = uri;
-    public Bitmap? Image { get; internal set; }
+    public HubImage? Image { get; internal set; }
+    internal DateTime RetryAfter { get; set; }
     internal bool LoadStarted { get; set; }
     internal bool IsLoading { get; set; }
     internal CancellationTokenSource Cancellation { get; } = new();

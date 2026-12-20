@@ -1,6 +1,4 @@
 using System.Windows.Input;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 using CyEngineHub.Fab.Remote;
 
 namespace CyEngineHub.Desktop.ViewModels;
@@ -9,7 +7,7 @@ public sealed class QuixelCollectionCardViewModel : ObservableObject, IDisposabl
 {
     private readonly RemoteImageCache _imageCache;
     private CancellationTokenSource? _imageCancellation;
-    private Bitmap? _thumbnail;
+    private HubImage? _thumbnail;
     private bool _disposed;
 
     public QuixelCollectionCardViewModel(QuixelCollection collection, RemoteImageCache imageCache, Func<string, Task> open)
@@ -24,7 +22,7 @@ public sealed class QuixelCollectionCardViewModel : ObservableObject, IDisposabl
     public string Category => Collection.Category.Replace(" | ", " · ", StringComparison.Ordinal);
     public string Description => Collection.Description;
     public ICommand OpenCommand { get; }
-    public Bitmap? Thumbnail { get => _thumbnail; private set => SetProperty(ref _thumbnail, value); }
+    public HubImage? Thumbnail { get => _thumbnail; private set => SetProperty(ref _thumbnail, value); }
     public bool HasThumbnail => Thumbnail is not null;
 
     public void EnsureThumbnailLoaded()
@@ -38,11 +36,11 @@ public sealed class QuixelCollectionCardViewModel : ObservableObject, IDisposabl
     private async Task LoadAsync(CancellationTokenSource cancellation)
     {
         var token = cancellation.Token;
-        Bitmap? bitmap = null;
+        HubImage? bitmap = null;
         try
         {
             bitmap = await _imageCache.LoadThumbnailAsync(Collection.ThumbnailUri, token).ConfigureAwait(false);
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            await UiDispatcher.UIThread.InvokeAsync(() =>
             {
                 if (_disposed || token.IsCancellationRequested) return;
                 Thumbnail = bitmap;

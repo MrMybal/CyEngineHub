@@ -10,6 +10,23 @@ namespace CyEngineHub.Epic.Tests;
 public sealed class EpicPatchPlanningTests
 {
     [Fact]
+    public void ComponentSelectionHonorsTagsAndRejectsUnavailableSelectionsBeforeDownloading()
+    {
+        var sdk = File("Engine/Binaries/Linux/UnrealGame", "binary", "platform_Linux");
+        var shared = File("Engine/Shared.pdb", "shared", "editor_symbols", "platform_Linux");
+        var manifest = new EpicDownloadManifest("UE", "5.8.4", 18, new Dictionary<string, EpicManifestChunk>(),
+            [File("Engine/Source/Linux/Helper.h", "base"), File("Engine/Source/Linux/Extra.cpp", "extra", "engine_source"),
+             File("Engine/Platforms/Mac/Helper", "ios", "platform_IOS"), sdk, shared]);
+        var selected = OfficialEpicGamesLauncherEngineBackend.SelectComponentFiles(manifest, ["linux", "symbols"]);
+        Assert.Equal(new[] { sdk, shared }, selected);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            OfficialEpicGamesLauncherEngineBackend.SelectComponentFiles(manifest, ["linux", "mac"]));
+        Assert.Contains("mac", error.Message, StringComparison.Ordinal);
+        Assert.Single(OfficialEpicGamesLauncherEngineBackend.SelectComponentFiles(
+            manifest with { Files = [File("Engine/Platforms/Linux/Legacy", "binary")] }, ["linux"]));
+    }
+
+    [Fact]
     public void ExplicitTagsDoNotTurnCoreHelpersIntoEntireOptionalPlatforms()
     {
         var root = Temp();
@@ -106,6 +123,100 @@ public sealed class EpicPatchPlanningTests
             Assert.Throws<InvalidOperationException>(() => OfficialEpicGamesLauncherEngineBackend.SelectPatchFiles(root, manifest, manifest));
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task VerificationChecksContentInManifestOrderAndReportsItsOwnProgress()
+    {
+        var root = Temp();
+        try
+        {
+            var files = Enumerable.Range(0, 384).Select(i =>
+            {
+                var value = i == 0 ? "" : i == 1 ? new string('x', 350_000) : "good";
+                var file = File($"Engine/Content/{i:D3}.bin", value);
+                Write(root, file.RelativePath, Encoding.UTF8.GetBytes(value));
+                return file;
+            }).ToArray();
+            var corrupt = Path.Combine(root, files[20].RelativePath);
+            var timestamp = System.IO.File.GetLastWriteTimeUtc(corrupt);
+            System.IO.File.WriteAllBytes(corrupt, "evil"u8.ToArray());
+            System.IO.File.SetLastWriteTimeUtc(corrupt, timestamp);
+            System.IO.File.Delete(Path.Combine(root, files[88].RelativePath));
+            Write(root, files[252].RelativePath, "shorter or longer"u8.ToArray());
+            var reports = new List<EpicBinaryEngineDownloadProgress>();
+            var (changed, verified) = await OfficialEpicGamesLauncherEngineBackend.VerifyPatchFilesAsync(
+                root, files, new ScanProgress(reports.Add), CancellationToken.None);
+            Assert.Equal(new[] { files[20], files[88], files[252] }, changed);
+            Assert.Equal(files.Length - changed.Count, verified.Count);
+            Assert.All(changed, file => Assert.DoesNotContain(file.RelativePath, verified));
+            Assert.All(reports, report => Assert.Equal("Vérification locale", report.Stage));
+            Assert.Equal(0d, reports[0].DisplayFraction);
+            Assert.Equal(1d, reports[^1].DisplayFraction);
+            Assert.Equal(.10, reports[^1].Fraction);
+            var fractions = reports.Select(report => report.DisplayFraction).ToArray();
+            Assert.Equal(fractions.Order(), fractions);
+            Assert.Contains("3 modifié(s)", reports[^1].Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task VerificationRejectsDuplicateReservedAndUnsafePathsAndCanBeCanceled()
+    {
+        var root = Temp();
+        try
+        {
+            var file = File("Engine/Content/A.bin", "data");
+            Task Verify(EpicManifestFile[] entries) => OfficialEpicGamesLauncherEngineBackend.VerifyPatchFilesAsync(
+                root, entries, null, CancellationToken.None);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Verify([file, file]));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Verify([File(".cyenginehub-install.manifest", "")]));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Verify([File("../outside", "")]));
+            using var cancel = new CancellationTokenSource();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                OfficialEpicGamesLauncherEngineBackend.VerifyPatchFilesAsync(root, [file],
+                    new ScanProgress(_ => cancel.Cancel()), cancel.Token));
+            await Verify([file]);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task VerificationRefusesLinkedParentEvenForMissingFiles()
+    {
+        var root = Temp();
+        try
+        {
+            var target = Directory.CreateDirectory(Path.Combine(root, "unrelated")).FullName;
+            var alias = Path.Combine(root, "Engine");
+            if (OperatingSystem.IsWindows())
+            {
+                var start = new System.Diagnostics.ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
+                start.Environment["CYHUB_TEST_LINK"] = alias;
+                start.Environment["CYHUB_TEST_TARGET"] = target;
+                foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
+                    "New-Item -ItemType Junction -Path $env:CYHUB_TEST_LINK -Target $env:CYHUB_TEST_TARGET -ErrorAction Stop | Out-Null" })
+                    start.ArgumentList.Add(argument);
+                using var process = System.Diagnostics.Process.Start(start)!;
+                await process.WaitForExitAsync();
+                Assert.Equal(0, process.ExitCode);
+            }
+            else Directory.CreateSymbolicLink(alias, target);
+            try
+            {
+                await Assert.ThrowsAsync<IOException>(() => OfficialEpicGamesLauncherEngineBackend.VerifyPatchFilesAsync(
+                    root, [File("Engine/Subdirectory/Missing.bin", "content")], null, CancellationToken.None));
+                Assert.Empty(Directory.GetFileSystemEntries(target));
+            }
+            finally { Directory.Delete(alias); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private sealed class ScanProgress(Action<EpicBinaryEngineDownloadProgress> report) : IProgress<EpicBinaryEngineDownloadProgress>
+    {
+        public void Report(EpicBinaryEngineDownloadProgress value) => report(value);
     }
 
     private static EpicManifestFile File(string path, string text, params string[] tags) => new(path, SHA1.HashData(Encoding.UTF8.GetBytes(text)), [], Encoding.UTF8.GetByteCount(text), tags);

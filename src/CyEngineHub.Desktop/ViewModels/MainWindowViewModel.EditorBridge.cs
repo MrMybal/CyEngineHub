@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using Avalonia.Threading;
 using CyEngineHub.Core.Ai;
 using CyEngineHub.Core.Editor;
 using CyEngineHub.Core.Tasks;
@@ -63,7 +62,7 @@ public sealed partial class MainWindowViewModel
         {
             try { await HubEditorTransport.ServeAsync(new DesktopEditorBackend(this), token, pipeName).ConfigureAwait(false); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception) { Dispatcher.UIThread.Post(() => { EditorBridgeEnabled = false; EditorBridgeStatus = "Connexion Unreal arrêtée · consulter le journal"; }); }
+            catch (Exception) { UiDispatcher.UIThread.Post(() => { EditorBridgeEnabled = false; EditorBridgeStatus = "Connexion Unreal arrêtée · consulter le journal"; }); }
         }, token);
     }
     public void StopEditorBridge()
@@ -80,7 +79,7 @@ public sealed partial class MainWindowViewModel
         private readonly DesktopAiBackend _catalog = new(owner, editor: true);
         private readonly Dictionary<string, (string Fingerprint, object Result)> _requests = new(StringComparer.Ordinal);
         public async Task<HubEditorProject> ResolveProjectAsync(string projectFile, CancellationToken token) =>
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            await UiDispatcher.UIThread.InvokeAsync(() =>
             {
                 token.ThrowIfCancellationRequested();
                 if (!owner.EditorBridgeEnabled) throw new InvalidOperationException("Connexion éditeur désactivée dans CyEngineHub.");
@@ -94,7 +93,7 @@ public sealed partial class MainWindowViewModel
             });
         public Task<IReadOnlyList<HubAiAsset>> GetAssetsAsync(CancellationToken token) => _catalog.GetAssetsAsync(token);
         public async Task<object> ReviewAsync(HubEditorProject project, string assetId, string source, CancellationToken token) =>
-            await Dispatcher.UIThread.InvokeAsync<object>(() =>
+            await UiDispatcher.UIThread.InvokeAsync<object>(() =>
             {
                 token.ThrowIfCancellationRequested();
                 if (owner.IsEpicBusy) throw new InvalidOperationException("Une installation est en cours dans le Hub.");
@@ -108,7 +107,7 @@ public sealed partial class MainWindowViewModel
                 return new { status = "review_in_hub", note = "Fiche et options préparées dans le Hub. Aucune installation lancée." };
             });
         public async Task<object> GetTasksAsync(HubEditorProject project, CancellationToken token) =>
-            await Dispatcher.UIThread.InvokeAsync<object>(() =>
+            await UiDispatcher.UIThread.InvokeAsync<object>(() =>
             {
                 token.ThrowIfCancellationRequested();
                 var path = owner.Projects.FirstOrDefault(p => "project:" + p.Project.Id == project.Id)?.Project.RootPath;
@@ -116,7 +115,7 @@ public sealed partial class MainWindowViewModel
                     .Take(30).Select(t => new { t.Id, t.Title, status = t.Status.ToString(), t.Progress, t.Message }).ToArray();
             });
         public async Task<object> InstallAsync(HubEditorProject project, string assetId, string source, string variantId, string requestId, CancellationToken token) =>
-            await Dispatcher.UIThread.InvokeAsync<object>(async () =>
+            await UiDispatcher.UIThread.InvokeAsync<object>(async () =>
             {
                 token.ThrowIfCancellationRequested();
                 if (!owner.EditorBridgeEnabled) throw new InvalidOperationException("Connexion éditeur désactivée.");

@@ -176,6 +176,11 @@ try {
     foreach ($note in @("v$version.md", "v$version.en.md")) {
         Copy-Item -LiteralPath (Join-Path $ReleaseNotesRoot $note) -Destination (Join-Path $appStage "docs/releases/$note") -Force
     }
+    # Also validate reused staging directories before sending them to CyInstaller.
+    if ((Get-ChildItem -LiteralPath $appStage -File -Recurse -Filter 'Avalonia*.dll') -or
+        (Select-String -LiteralPath (Join-Path $appStage 'CyEngineHub.Desktop.deps.json') -Pattern '"Avalonia[./]' -Quiet)) {
+        throw 'Unexpected Avalonia dependency in the SDL3 package. Publish into a fresh staging directory.'
+    }
     $required = @('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md',
         'Documentation/Documentation.html', 'Documentation/DocAI.md',
         'Documentation/DocData/manifest.json', 'Documentation/DocData/data.js',
@@ -183,6 +188,7 @@ try {
         'Documentation/DocData/app-reader.css', 'Documentation/DocData/media-image.js',
         'Documentation/DocData/media-gallery.js', 'Documentation/DocData/translation-report.json',
         'Documentation/DocData/CYDOC-LICENSE.txt', 'Documentation/DocData/CYENGINEHUB-LICENSE.txt',
+        'SDL3.dll', 'SDL3-CS.dll', 'LICENCES/SDL3/LICENSE.txt', 'LICENCES/SDL3-CS/LICENSE.txt',
         'cimgui.dll', 'Hexa.NET.ImGui.dll', 'LICENCES/CyUI/LICENSE',
         'LICENCES/CyUI/Lexilla.txt', 'LICENCES/DearImGui/LICENSE.txt',
         'LICENCES/cimgui/LICENSE', 'LICENCES/Hexa.NET.ImGui/LICENSE.txt',

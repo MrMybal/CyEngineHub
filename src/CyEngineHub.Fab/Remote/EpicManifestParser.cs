@@ -74,7 +74,7 @@ public static class EpicManifestParser
         var fileSizes = new long[chunkCount];
         for (var index = 0; index < chunkCount; index++) chunkGuids[index] = reader.ReadGuid();
         for (var index = 0; index < chunkCount; index++) hashes[index] = reader.ReadUInt64();
-        for (var index = 0; index < chunkCount; index++) _ = reader.ReadBytes(20);
+        var chunkHashes = reader.ReadBytes(checked(chunkCount * 20)).ToArray();
         for (var index = 0; index < chunkCount; index++) groups[index] = reader.ReadByte();
         for (var index = 0; index < chunkCount; index++) _ = reader.ReadUInt32();
         for (var index = 0; index < chunkCount; index++) fileSizes[index] = reader.ReadInt64();
@@ -95,7 +95,10 @@ public static class EpicManifestParser
                 hashes[index],
                 groups[index],
                 Math.Max(0, fileSizes[index]),
-                CombineDistributionUri(sourceBaseUri, relative)));
+                CombineDistributionUri(sourceBaseUri, relative))
+            {
+                Sha1 = chunkHashes.AsMemory(index * 20, 20)
+            });
         }
 
         _ = reader.ReadUInt32();
@@ -195,7 +198,10 @@ public static class EpicManifestParser
         var payloadSize = reader.ReadUInt32();
         var guid = reader.ReadGuid();
         _ = reader.ReadUInt64();
-        var compressed = reader.ReadByte() != 0;
+        var storage = reader.ReadByte();
+        if (storage > 1)
+            throw new DirectFabException($"Mode de stockage non pris en charge pour le chunk {expected.ChunkId}.");
+        var compressed = storage == 1;
         if (!string.Equals(guid, expected.ChunkId, StringComparison.OrdinalIgnoreCase))
         {
             throw new DirectFabException($"Le chunk téléchargé ne correspond pas à {expected.ChunkId}.");
@@ -215,20 +221,27 @@ public static class EpicManifestParser
         }
         if (payloadSize != bytes.Length - headerSize)
             throw new DirectFabException($"Le chunk {expected.ChunkId} est incomplet : sa charge utile ne correspond pas à l’en-tête.");
-        // CDN chunks may be reserialized from header v2 to v3 (four extra bytes)
-        // without changing the manifest's original serialized size. Do not reject
-        // that precise upgrade; all other size differences remain invalid.
-        if (expected.DownloadSize > 0 && bytes.Length != expected.DownloadSize &&
+        // Epic may reserialize a chunk with a different header or compression.
+        // Only trust the decoded data against the manifest, never the CDN's own hash.
+        var hasHash = expected.Sha1.Length == 20 && expected.Sha1.Span.ContainsAnyExcept((byte)0);
+        if (!hasHash && expected.DownloadSize > 0 && bytes.Length != expected.DownloadSize &&
             !(headerVersion == 3 && headerSize == 66 && bytes.Length == expected.DownloadSize + 4))
-            throw new DirectFabException($"La taille du chunk {expected.ChunkId} ne correspond pas au manifest.");
+            throw new DirectFabException($"Taille incorrecte sans empreinte de contrôle. {bytes.Length:N0} octets reçus, {expected.DownloadSize:N0} attendus pour le chunk {expected.ChunkId}.");
         reader.Skip(headerSize - reader.Position);
         var payload = reader.ReadBytes(reader.Remaining);
-        if (!compressed)
-        {
-            var result = payload.ToArray();
-            ValidateChunkSize(expected.ChunkId, result, uncompressedSize);
-            return result;
-        }
+        var result = compressed
+            ? DecompressChunk(payload, expected, uncompressedSize, cancellationToken)
+            : payload.ToArray();
+        ValidateChunkSize(expected.ChunkId, result, uncompressedSize);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (hasHash && !SHA1.HashData(result).AsSpan().SequenceEqual(expected.Sha1.Span))
+            throw new DirectFabException($"Données corrompues. L’empreinte SHA-1 du chunk {expected.ChunkId} diffère du manifeste Epic.");
+        return result;
+    }
+
+    private static byte[] DecompressChunk(ReadOnlyMemory<byte> payload, EpicManifestChunk expected,
+        uint? uncompressedSize, CancellationToken cancellationToken)
+    {
 
         try
         {
@@ -256,9 +269,7 @@ public static class EpicManifestParser
                     throw new DirectFabException($"La décompression du chunk {expected.ChunkId} dépasse la taille autorisée.");
                 output.Write(buffer, 0, read);
             }
-            var result = output.ToArray();
-            ValidateChunkSize(expected.ChunkId, result, uncompressedSize);
-            return result;
+            return output.ToArray();
         }
         catch (InvalidDataException exception)
         {
@@ -370,6 +381,19 @@ public static class EpicManifestParser
             var appName = ReadOptionalJsonString(root, "AppNameString") ?? "Fab";
             var buildVersion = ReadOptionalJsonString(root, "BuildVersionString") ?? string.Empty;
             var hashByGuid = ReadJsonUInt64Map(root, "ChunkHashList", required: true);
+            var shaByGuid = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            if (TryGetJsonObject(root, "ChunkShaList", false, out var shaList))
+            {
+                foreach (var property in shaList.EnumerateObject())
+                {
+                    if (shaByGuid.Count >= MaximumEntries)
+                        throw new DirectFabException("Le champ ChunkShaList du manifeste Epic est trop grand.");
+                    shaByGuid[NormalizeJsonGuid(property.Name)] = property.Value.ValueKind == JsonValueKind.String &&
+                        property.Value.GetString() is { Length: 40 } hex && hex.All(Uri.IsHexDigit)
+                        ? Convert.FromHexString(hex)
+                        : ReadJsonBlob(property.Value, 20, "ChunkShaList");
+                }
+            }
             var groupByGuid = ReadJsonByteMap(root, "DataGroupList", required: featureLevel >= 5);
             var sizeByGuid = ReadJsonInt64Map(root, "ChunkFilesizeList", required: false);
 
@@ -483,7 +507,10 @@ public static class EpicManifestParser
                     rollingHash,
                     group,
                     downloadSize,
-                    CombineDistributionUri(sourceBaseUri, relative)));
+                    CombineDistributionUri(sourceBaseUri, relative))
+                {
+                    Sha1 = shaByGuid.GetValueOrDefault(guid)
+                });
             }
 
             return new EpicDownloadManifest(appName, buildVersion, featureLevel, chunks, files);
@@ -761,7 +788,10 @@ public sealed record EpicManifestChunk(
     ulong RollingHash,
     byte Group,
     long DownloadSize,
-    Uri DownloadUri);
+    Uri DownloadUri)
+{
+    public ReadOnlyMemory<byte> Sha1 { get; init; }
+}
 
 public sealed record EpicManifestFile(
     string RelativePath,

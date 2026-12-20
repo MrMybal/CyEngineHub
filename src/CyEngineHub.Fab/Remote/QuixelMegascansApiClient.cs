@@ -193,7 +193,7 @@ public sealed partial class QuixelMegascansApiClient : IQuixelMegascansClient
         var root = document.RootElement;
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("asset", out var nested)) root = nested;
         var description = ReadFirstString(root, "description", "about", "summary") ?? asset.Description;
-        var images = CollectImageUris(root).ToArray();
+        var images = CollectImageUris(root);
         return new RemoteFabProductDetails(
             description,
             images.Length == 0 ? asset.GalleryUris : images);
@@ -486,7 +486,7 @@ public sealed partial class QuixelMegascansApiClient : IQuixelMegascansClient
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(64)
             .ToArray();
-        var gallery = CollectImageUris(hit).ToArray();
+        var gallery = CollectImageUris(hit);
         var thumbnail = FindPreferredThumbnail(hit) ?? gallery.FirstOrDefault();
         var tiers = ReadIntArray(hit, "uAssetTiers").Distinct().OrderBy(value => value).ToArray();
         if (tiers.Length == 0 && ReadBoolean(hit, "hasUAsset")) tiers = [0, 1, 2, 3, 4];
@@ -569,11 +569,8 @@ public sealed partial class QuixelMegascansApiClient : IQuixelMegascansClient
         }
     }
 
-    private static IEnumerable<Uri> CollectImageUris(JsonElement root) =>
-        CollectHttpsUris(root)
-            .Where(uri => IsImagePath(uri.AbsolutePath))
-            .Distinct()
-            .Take(32);
+    private static Uri[] CollectImageUris(JsonElement root) =>
+        FabGalleryImages.SelectBest(CollectHttpsUris(root).Where(uri => IsImagePath(uri.AbsolutePath)));
 
     private static Uri? FindPreferredThumbnail(JsonElement root)
     {

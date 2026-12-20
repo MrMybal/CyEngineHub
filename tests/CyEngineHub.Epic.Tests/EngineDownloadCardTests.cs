@@ -49,7 +49,24 @@ public sealed class EngineDownloadCardTests
         Assert.Contains("Synthetic", row.Message, StringComparison.Ordinal);
     }
     private static HubTaskSnapshot Snapshot(HubTaskStatus state) => new(Guid.NewGuid(), "Epic", "QA", state,
-        .25, "Téléchargement simulé · Vitesse : —", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, null);
+        .25, "Téléchargement simulé · Vitesse : —", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, null) { IsDownload = true };
+
+    [Fact]
+    public void SameCardShowsLocalPhaseAfterReleasingTheTransferSlot()
+    {
+        var transfer = Snapshot(HubTaskStatus.Running);
+        var row = new EngineDownloadCardViewModel(new("qa", "UE_QA", "5.6", "QA"), "QA-path", transfer, _ => { }, () => { });
+        Assert.Equal("En téléchargement", row.StatusLabel);
+        row.ApplySnapshot(transfer with { IsDownload = false, Status = HubTaskStatus.Queued, Progress = null });
+        Assert.Equal("En attente", row.StatusLabel);
+        row.ApplySnapshot(transfer with { IsDownload = false, Stage = "Préparation", Progress = .07 });
+        Assert.Equal("Préparation", row.StatusLabel);
+        row.ApplySnapshot(transfer with { IsDownload = false, Stage = "Installation", Progress = .5 });
+        Assert.Equal("Installation", row.StatusLabel);
+        Assert.Equal(50, row.ProgressPercent);
+        Assert.Equal(transfer.Id, row.TaskId);
+        Assert.True(row.CanCancel);
+    }
 
     [Theory]
     [InlineData(HubTaskStatus.Queued, false)]

@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using Avalonia.Threading;
 using CyEngineHub.Fab.Storage;
 
 namespace CyEngineHub.Desktop.ViewModels;
@@ -91,7 +90,7 @@ public sealed partial class MainWindowViewModel
         var status = "enregistré";
         try { await write.ConfigureAwait(false); }
         catch (Exception exception) { status = "non enregistré — " + exception.Message; }
-        Dispatcher.UIThread.Post(() =>
+        UiDispatcher.UIThread.Post(() =>
         {
             if (_storageWriteVersions.GetValueOrDefault(source) != revision) return;
             _storageSaveStates[source] = status;

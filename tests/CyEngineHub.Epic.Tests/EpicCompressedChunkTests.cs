@@ -22,6 +22,25 @@ public sealed class EpicCompressedChunkTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(13)]
+    [InlineData(-11)]
+    public void ReserializedChunksMustMatchTheDecodedManifestHash(int difference)
+    {
+        var payload = new byte[1024];
+        var raw = Create(payload);
+#pragma warning disable CA5350 // Epic BuildPatch manifest checksum.
+        var hash = System.Security.Cryptography.SHA1.HashData(payload);
+#pragma warning restore CA5350
+        var expected = Expected with { DownloadSize = raw.Length - difference, Sha1 = hash };
+        Assert.Equal(payload, EpicManifestParser.ParseChunk(raw, expected));
+        hash[0] ^= 1;
+        var error = Assert.Throws<DirectFabException>(() => EpicManifestParser.ParseChunk(raw, expected));
+        Assert.Contains("SHA-1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(-1)]
     public void HeaderUpgradeNeverAcceptsAnIncompleteOrOverlongPayload(int delta)

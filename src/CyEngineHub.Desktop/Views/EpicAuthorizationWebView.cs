@@ -1,15 +1,11 @@
 using System.Runtime.InteropServices;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Platform;
-using Avalonia.Threading;
 using CyEngineHub.Fab.Remote;
 using Microsoft.Web.WebView2.Core;
 
 namespace CyEngineHub.Desktop.Views;
 
 /// <summary>A dedicated private WebView, without any native bridge exposed to web pages.</summary>
-public sealed class EpicAuthorizationWebView : NativeControlHost, IDisposable
+public sealed class EpicAuthorizationWebView : SdlWebView, IDisposable
 {
     private readonly Uri _authorizationUri;
     private readonly string _profileDirectory;
@@ -27,8 +23,7 @@ public sealed class EpicAuthorizationWebView : NativeControlHost, IDisposable
         _authorizationUri = authorizationUri;
         _profileDirectory = profileDirectory;
         _responseReader = new EpicAuthorizationResponse(authorizationUri);
-        Focusable = true;
-        SizeChanged += (_, _) => Dispatcher.UIThread.Post(UpdateBounds);
+
     }
 
     public event EventHandler<string>? StatusChanged;
@@ -47,29 +42,24 @@ public sealed class EpicAuthorizationWebView : NativeControlHost, IDisposable
         if (!_disposed && !_delivered) _controller?.CoreWebView2.Reload();
     }
 
-    protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
+    internal override nint Attach(nint parent)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("WebView2 nécessite Windows.");
         _window = NativeMethods.CreateWindowEx(0, "static", "", 0x56010000,
-            0, 0, 1, 1, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            0, 0, 1, 1, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (_window == IntPtr.Zero) throw new InvalidOperationException("La fenêtre web Windows n’a pas pu être créée.");
         var handle = _window;
-        Dispatcher.UIThread.Post(() => _ = InitializeAsync(handle));
-        return new PlatformHandle(handle, "HWND");
+        UiDispatcher.UIThread.Post(() => _ = InitializeAsync(handle));
+        return handle;
     }
 
-    protected override void DestroyNativeControlCore(IPlatformHandle control)
+    internal override void Detach()
     {
         StopBrowser();
-        if (OperatingSystem.IsWindows()) NativeMethods.DestroyWindow(control.Handle);
+        if (OperatingSystem.IsWindows()) NativeMethods.DestroyWindow(_window);
         _window = IntPtr.Zero;
     }
 
-    protected override void OnGotFocus(FocusChangedEventArgs e)
-    {
-        base.OnGotFocus(e);
-        _controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);
-    }
 
     private async Task InitializeAsync(IntPtr handle)
     {
@@ -107,7 +97,7 @@ public sealed class EpicAuthorizationWebView : NativeControlHost, IDisposable
                 if (args.VirtualKey == 0x1B && args.KeyEventKind == CoreWebView2KeyEventKind.KeyDown)
                 {
                     args.Handled = true;
-                    Dispatcher.UIThread.Post(() => CancelRequested?.Invoke(this, EventArgs.Empty));
+                    UiDispatcher.UIThread.Post(() => CancelRequested?.Invoke(this, EventArgs.Empty));
                 }
             };
             UpdateBounds();
@@ -175,7 +165,7 @@ public sealed class EpicAuthorizationWebView : NativeControlHost, IDisposable
             }
             _delivered = true;
             // Close native windows outside WebView2 callbacks to avoid re-entrancy.
-            Dispatcher.UIThread.Post(() =>
+            UiDispatcher.UIThread.Post(() =>
             {
                 if (!_disposed) AuthorizationCodeReceived?.Invoke(this, code);
             });
@@ -187,7 +177,7 @@ public sealed class EpicAuthorizationWebView : NativeControlHost, IDisposable
         }
     }
 
-    private void UpdateBounds()
+    internal override void UpdateBounds()
     {
         if (_disposed || _controller is null || _window == IntPtr.Zero || !OperatingSystem.IsWindows()) return;
         if (NativeMethods.GetClientRect(_window, out var rect))
@@ -196,7 +186,7 @@ public sealed class EpicAuthorizationWebView : NativeControlHost, IDisposable
 
     private void Fail(string message)
     {
-        if (!_disposed) Dispatcher.UIThread.Post(() => { if (!_disposed) Failed?.Invoke(this, message); });
+        if (!_disposed) UiDispatcher.UIThread.Post(() => { if (!_disposed) Failed?.Invoke(this, message); });
     }
 
     private void StopBrowser()

@@ -54,7 +54,7 @@ public sealed partial class MainWindowViewModel
         _epicBinaryEngineBackend.SetChunkConcurrency(EngineChunkConcurrency);
         _directFabClient.SetDownloadConnections(AssetDownloadConnections);
         _quixelClient.SetDownloadConnections(QuixelDownloadConnections);
-        DownloadQueueStatus = $"Enregistré · {DownloadConcurrency} packs simultanés maximum · {EngineChunkConcurrency} connexions Unreal · Fab : {FabDownloadConnections} · Megascans : {QuixelDownloadConnections}. S’applique aux prochains transferts ; les tâches actives ne sont pas interrompues.";
+        DownloadQueueStatus = $"Enregistré · {DownloadConcurrency} téléchargements simultanés maximum · {EngineChunkConcurrency} connexions Unreal · Fab : {FabDownloadConnections} · Megascans : {QuixelDownloadConnections}. S’applique aux prochains transferts ; les tâches actives ne sont pas interrompues.";
     }, onError: ShowError);
     public ICommand ResumeDownloadQueueCommand => _resumeDownloadQueueCommand ??= new AsyncRelayCommand(async () =>
     {

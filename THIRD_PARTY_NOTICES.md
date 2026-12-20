@@ -13,10 +13,12 @@ below concern third parties and do not relicense their code under the Hub licens
 - Hexa.NET.ImGui 2.2.8.5 — MIT. https://github.com/HexaEngine/Hexa.NET.ImGui
 - Lexilla, Scintilla interface headers and SciTE language data, brought in by CyUI DocumentViews/Code — permissive Neil Hodgson licenses. No Scintilla editor is linked.
 - Silk.NET.OpenGLES 2.23.0 — MIT License. https://github.com/dotnet/Silk.NET
+- SDL3 — zlib license. See `LICENCES/SDL3/LICENSE.txt`.
+- SDL3-CS 3.4.20 — zlib license. See `LICENCES/SDL3-CS/LICENSE.txt`.
 
-The application uses Dear ImGui for its controls and Avalonia for native windows,
-graphics surfaces, file dialogs and WebView2 integration. Package license texts
-are included under `Licenses` in the Windows distribution.
+The application uses CyUI and Dear ImGui for controls. SDL3 manages windows,
+graphics contexts, input and dialogs. WebView2 displays web pages in a child
+window on Windows. The Windows build includes package notices in `Licenses`.
 Native dependency notices are also retained under `LICENCES/CyUI`,
 `LICENCES/DearImGui`, `LICENCES/cimgui` and `LICENCES/Hexa.NET.ImGui`.
 The exact source/ABI revisions and selected modules are recorded in

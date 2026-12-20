@@ -35,6 +35,7 @@ public sealed class EpicJsonManifestParserTests
                     ["InstallTags"] = Array.Empty<string>(),
                 },
             },
+            ["ChunkShaList"] = new Dictionary<string, string> { [chunkGuid] = Convert.ToHexString(fileHash) },
             ["ChunkHashList"] = new Dictionary<string, string>
             {
                 [chunkGuid] = Blob(BitConverter.GetBytes(rollingHash)),
@@ -64,6 +65,7 @@ public sealed class EpicJsonManifestParserTests
         Assert.Equal(rollingHash, chunk.RollingHash);
         Assert.Equal((byte)7, chunk.Group);
         Assert.Equal(64, chunk.DownloadSize);
+        Assert.Equal(fileHash, chunk.Sha1.ToArray());
         Assert.Contains(
             $"/ChunksV3/07/{rollingHash:X16}_{chunkGuid.ToUpperInvariant()}.chunk",
             chunk.DownloadUri.AbsolutePath,

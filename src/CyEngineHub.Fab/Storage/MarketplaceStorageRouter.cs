@@ -286,6 +286,7 @@ public static class MarketplaceStorageRouter
             var current = pending.Pop();
             foreach (var file in Directory.EnumerateFiles(current))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var info = new FileInfo(file);
                 if ((info.Attributes & FileAttributes.ReparsePoint) == 0) yield return info;
             }
@@ -297,6 +298,17 @@ public static class MarketplaceStorageRouter
                 }
             }
         }
+    }
+
+    // Same units and traversal as quota enforcement, without creating an absent root.
+    public static long MeasureLibrary(string root, CancellationToken cancellationToken = default)
+    {
+        if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Chemin absolu requis.", nameof(root));
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (Path.GetPathRoot(path) == path) throw new ArgumentException("Choisissez un sous-dossier.", nameof(root));
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Dossier lié.");
+        return MeasureDirectory(path, cancellationToken);
     }
 
     private static long MeasureDirectory(string root, CancellationToken cancellationToken)

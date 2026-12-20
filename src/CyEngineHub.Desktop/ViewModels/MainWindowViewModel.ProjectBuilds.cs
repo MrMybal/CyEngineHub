@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using Avalonia.Threading;
 using CyEngineHub.Build.Commands;
 using CyEngineHub.Build.Execution;
 using CyEngineHub.Build.Models;
@@ -99,7 +98,7 @@ public sealed partial class MainWindowViewModel
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var step = steps[index];
-                        Dispatcher.UIThread.Post(() =>
+                        UiDispatcher.UIThread.Post(() =>
                         {
                             session.Summary = step.Title;
                             if (ReferenceEquals(_displayedBuildSession, session)) BuildSummary = session.Summary;
@@ -159,7 +158,7 @@ public sealed partial class MainWindowViewModel
         finally { if (projectPath is not null) _activeProjectOperations.Remove(projectPath); }
     }
 
-    private void PostBuildLine(BuildSession session, BuildLogLine line) => Dispatcher.UIThread.Post(() =>
+    private void PostBuildLine(BuildSession session, BuildLogLine line) => UiDispatcher.UIThread.Post(() =>
     {
         AppendRawLog(line.Severity.ToString().ToUpperInvariant(), "Build", line.Text);
         var entry = new BuildLogItemViewModel(line);

@@ -89,10 +89,10 @@ internal sealed unsafe partial class ImGuiWorkspace
             if (Gui.MenuItem("Analyser la taille des moteurs sélectionnés")) _actions.Enqueue(() => vm.RunEngineSelectionAction(paths, "size"));
             Record("engine-context/size");
             if (Gui.IsItemHovered()) Gui.SetTooltip("Analyse ciblée en arrière-plan, annulable dans Actions. Aucune analyse des autres dossiers.");
-            Gui.BeginDisabled(vm.IsCheckingOfficialEngineUpdates || !vm.Engines.Any(engine => paths.Contains(engine.Path) && engine.IsOfficialEpic));
-            if (Gui.MenuItem("Rechercher les mises à jour officielles")) _actions.Enqueue(() => vm.RunEngineSelectionAction(paths, "updates"));
+            Gui.BeginDisabled(vm.IsCheckingOfficialEngineUpdates || !vm.Engines.Any(engine => paths.Contains(engine.Path) && engine.IsInstallationAvailable));
+            if (Gui.MenuItem("Vérifier les mises à jour Epic et Git")) _actions.Enqueue(() => vm.RunEngineSelectionAction(paths, "updates"));
             Record("engine-context/updates");
-            if (Gui.IsItemHovered()) Gui.SetTooltip("Compare les révisions officielles de la même branche. Aucun remplacement automatique.");
+            if (Gui.IsItemHovered()) Gui.SetTooltip("Compare les révisions Epic et les branches Git suivies. Aucun remplacement automatique.");
             if (paths.Length == 1 && vm.Engines.FirstOrDefault(engine => paths.Contains(engine.Path)) is { IsOfficialEpic: true, OfficialUpdateAvailable: true } updateEngine)
             {
                 if (Gui.MenuItem("Mettre à jour le moteur…")) _actions.Enqueue(() => vm.RequestOfficialEngineUpdate(updateEngine));
@@ -110,7 +110,10 @@ internal sealed unsafe partial class ImGuiWorkspace
         Gui.SetNextWindowSize(new(510 * UiScale, 0), ImGuiCond.Appearing);
         if (Gui.BeginPopupModal("Retirer les moteurs###remove-engines", ImGuiWindowFlags.AlwaysAutoResize))
         {
-            Gui.TextWrapped($"Retirer {_engineRemovalPaths?.Length ?? 0} moteur(s) du catalogue ? Aucun fichier ne sera supprimé.");
+            if (PopupClose("engine-remove/close") || Gui.IsKeyPressed(ImGuiKey.Escape)) { _engineRemovalPaths = null; Gui.CloseCurrentPopup(); }
+            Gui.PushTextWrapPos(Gui.GetWindowWidth() - 52 * UiScale);
+            Gui.TextUnformatted($"Retirer {_engineRemovalPaths?.Length ?? 0} moteur(s) du catalogue ? Aucun fichier ne sera supprimé.");
+            Gui.PopTextWrapPos();
             Gui.TextWrapped("Ils pourront être réintégrés depuis les paramètres de bibliothèque.");
             Gui.Spacing();
             if (Gui.Button("Annuler")) { _engineRemovalPaths = null; Gui.CloseCurrentPopup(); }

@@ -1,5 +1,3 @@
-using Avalonia;
-using Avalonia.Fonts.Inter;
 using CyEngineHub.Core.Processes;
 
 namespace CyEngineHub.Desktop;
@@ -21,12 +19,9 @@ internal static class Program
         }
         InstanceHost = instance;
         using var insight = new CyEngineHub.Core.Ai.SdkInsightSession();
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        using var desktop = new SdlApplication();
+        var app = new App();
+        app.Start(desktop);
+        desktop.Run();
     }
-
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .WithInterFont()
-            .LogToTrace();
 }

@@ -162,7 +162,7 @@ public sealed partial class MainWindowViewModel
                             }
                             foreach (var converted in results.Where(r => r.Outputs.GetValueOrDefault("registerDerivedVariant") == "true" && r.Outputs.ContainsKey("variant")))
                             {
-                                var registration = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => RegisterDerivedVariantAsync(
+                                var registration = UiDispatcher.UIThread.InvokeAsync(() => RegisterDerivedVariantAsync(
                                     packContext.Asset, packContext.Version, engine.Version.ToString(), item.ContentKind,
                                     converted.Outputs["variant"], converted.Outputs.GetValueOrDefault("manifest", "")));
                                 await registration;

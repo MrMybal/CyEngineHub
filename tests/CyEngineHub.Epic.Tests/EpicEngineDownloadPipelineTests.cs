@@ -177,6 +177,7 @@ public sealed class EpicEngineDownloadPipelineTests
                 var result = await operation;
                 Assert.Equal(1, result.FileCount);
                 Assert.Equal(FixtureHandler.Payload, await File.ReadAllBytesAsync(Path.Combine(target, "Engine", "Build", "Build.version")));
+                Assert.True(File.Exists(Path.Combine(target, ".cyenginehub-install.manifest")));
                 Assert.Equal(1d, messages[^1].Fraction);
                 Assert.Contains(messages, value => value.DownloadedBytes > 0 && value.TotalBytes > 0);
                 Assert.Equal(3, handler.RequestCount);

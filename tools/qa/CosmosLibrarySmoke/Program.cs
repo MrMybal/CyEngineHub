@@ -1,13 +1,7 @@
+using CyEngineHub.Desktop;
 using System.IO.Compression;
 using System.Reflection;
 using System.Text;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using CyEngineHub.Core.Tasks;
 using CyEngineHub.Desktop.ViewModels;
 using CyEngineHub.Desktop.Views;
@@ -20,10 +14,6 @@ using CyEngineHub.Unreal.Integration;
 using CyEngineHub.Unreal.Registration;
 using Microsoft.Web.WebView2.Core;
 
-sealed class TestApp : Application
-{
-    public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new FluentTheme()); }
-}
 sealed class Registration : IUnrealEngineRegistrationService
 {
     public UnrealEngineRegistration? FindByRoot(string path) => null;
@@ -46,17 +36,16 @@ static class Program
     [STAThread] static void Main()
     {
         Directory.CreateDirectory(Output);
-        AppBuilder.Configure<TestApp>().UsePlatformDetect().SetupWithoutStarting();
+        using var desktop = new SdlApplication();
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var finished = false;
-        Dispatcher.UIThread.UnhandledException += (_, e) => { Console.WriteLine("UNHANDLED " + e.Exception); e.Handled = true; Environment.ExitCode = 1; stop.Cancel(); };
-        Dispatcher.UIThread.Post(async () =>
+        UiDispatcher.UIThread.Post(async () =>
         {
             try { await Run(); }
             catch (Exception ex) { Console.WriteLine(ex); Environment.ExitCode = 1; }
             finally { finished = true; stop.Cancel(); }
         });
-        Dispatcher.UIThread.MainLoop(stop.Token);
+        desktop.Run(stop.Token);
         if (!finished) { Console.WriteLine("FAIL Smoke test aborted or timed out"); Environment.ExitCode = 1; }
     }
 
@@ -89,36 +78,24 @@ static class Program
             await Call(vm, "ShowConnectorLibraryAsync", manifest.Id, file);
             await Task.Delay(250);
             Check(vm.SelectedConnectorLibrary!.IsProductVisible, "Imported file opens native product detail");
-            if (ImGuiDiagnostics.IsHosted(window))
-            {
-                await ImGuiDiagnostics.FramesAsync(window);
-                Check(ImGuiDiagnostics.Elements(window).Contains("section-selected/source/" + manifest.Id), "Connector source has the same selected-tab indicator");
-                Check(!ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-view/", StringComparison.Ordinal)), "Connector product hides catalog presentation settings");
-                await ImGuiDiagnostics.ClickAsync(window, "command/BackCommand");
-                Check(vm.SelectedConnectorLibrary.IsListVisible, "Explicit product Back returns to the connector catalog");
-            }
-            else vm.SelectedConnectorLibrary.BackCommand.Execute(null);
+            await ImGuiDiagnostics.FramesAsync(window);
+            Check(ImGuiDiagnostics.Elements(window).Contains("section-selected/source/" + manifest.Id), "Connector source has the same selected-tab indicator");
+            Check(!ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-view/", StringComparison.Ordinal)), "Connector product hides catalog presentation settings");
+            await ImGuiDiagnostics.ClickAsync(window, "command/BackCommand");
+            Check(vm.SelectedConnectorLibrary.IsListVisible, "Explicit product Back returns to the connector catalog");
             await Task.Delay(100);
-            if (ImGuiDiagnostics.IsHosted(window))
-            {
-                await ImGuiDiagnostics.FramesAsync(window);
-                Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("list/Assets/", StringComparison.Ordinal)), "Downloaded file rendered in ImGui list");
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/images");
-                Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("minimal/card/Assets/", StringComparison.Ordinal)), "Local connector catalogs support image and name cards");
-                await ImGuiDiagnostics.ClickAsync(window, ImGuiDiagnostics.Elements(window).First(key => key.StartsWith("minimal/image/Assets/", StringComparison.Ordinal)), clicks: 2);
-                Check(vm.SelectedConnectorLibrary.IsProductVisible, "Connector minimal card double-click opens its native product");
-                await ImGuiDiagnostics.ClickAsync(window, "section-tab/source/" + manifest.Id);
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/rows");
-                Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-local-row/", StringComparison.Ordinal)), "Connector catalogs support sortable text rows");
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/thumbs");
-                Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-row-image/Assets/", StringComparison.Ordinal)), "Connector catalogs support thumbnail rows");
-                await ImGuiDiagnostics.ClickAsync(window, "library-view/large");
-            }
-            else
-            {
-                var panel = window.GetVisualDescendants().OfType<ConnectorLibraryPanel>().Single();
-                Check(panel.IsEffectivelyVisible && panel.GetVisualDescendants().OfType<ListBoxItem>().Count() == 1, "Downloaded file rendered in real ListBox");
-            }
+            await ImGuiDiagnostics.FramesAsync(window);
+            Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("list/Assets/", StringComparison.Ordinal)), "Downloaded file rendered in ImGui list");
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/images");
+            Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("minimal/card/Assets/", StringComparison.Ordinal)), "Local connector catalogs support image and name cards");
+            await ImGuiDiagnostics.ClickAsync(window, ImGuiDiagnostics.Elements(window).First(key => key.StartsWith("minimal/image/Assets/", StringComparison.Ordinal)), clicks: 2);
+            Check(vm.SelectedConnectorLibrary.IsProductVisible, "Connector minimal card double-click opens its native product");
+            await ImGuiDiagnostics.ClickAsync(window, "section-tab/source/" + manifest.Id);
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/rows");
+            Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-local-row/", StringComparison.Ordinal)), "Connector catalogs support sortable text rows");
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/thumbs");
+            Check(ImGuiDiagnostics.Elements(window).Any(key => key.StartsWith("library-row-image/Assets/", StringComparison.Ordinal)), "Connector catalogs support thumbnail rows");
+            await ImGuiDiagnostics.ClickAsync(window, "library-view/large");
             vm.ShowLibraryFabCommand.Execute(null);
             await Call(vm, "ShowConnectorLibraryAsync", manifest.Id, null);
             await Task.Delay(100);
@@ -129,7 +106,7 @@ static class Program
         Console.WriteLine("OUTPUT " + Output);
     }
 
-    static async Task BrowserSmoke(MainWindowViewModel vm, Window owner, string id)
+    static async Task BrowserSmoke(MainWindowViewModel vm, SdlWindow owner, string id)
     {
         var fixture = new Uri("https://cosmos-fixture.invalid/inventory");
         var rejectDownload = false;
@@ -172,25 +149,14 @@ static class Program
             Check(Path.GetDirectoryName(Path.GetDirectoryName(path)) == Path.Combine(Output, "downloads"), "Browser download uses configured root");
             Check(vm.SelectedConnectorLibrary!.Assets.Count == 2, "Completed WebView download creates native record");
             await Task.Delay(150);
-            if (ImGuiDiagnostics.IsHosted(browserWindow)) await ImGuiDiagnostics.FramesAsync(browserWindow);
-            var stats = ImGuiDiagnostics.IsHosted(browserWindow) ? ImGuiDiagnostics.BrowserText(browserWindow)
-                : string.Join("\n", browserWindow.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text));
+            await ImGuiDiagnostics.FramesAsync(browserWindow);
+            var stats = ImGuiDiagnostics.BrowserText(browserWindow);
             Check(stats.Contains("%") && stats.Contains("Vitesse :") && stats.Contains("Restant estimé :") && stats.Contains("Écoulé :"),
                 "Native browser renders percentage, size, speed, ETA and elapsed time");
-            if (ImGuiDiagnostics.IsHosted(browserWindow)) await ImGuiDiagnostics.ClickAsync(browserWindow, "native/Voir la fiche du dernier téléchargement");
-            else
-            {
-                var detail = browserWindow.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Voir la fiche du dernier téléchargement"));
-                Check(detail.IsEnabled, "Completed download enables native detail button"); detail.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            }
+            await ImGuiDiagnostics.ClickAsync(browserWindow, "native/Voir la fiche du dernier téléchargement");
             await Task.Delay(500);
             Check(vm.SelectedConnectorLibrary.SelectedAsset is { } selected && Directory.Exists(selected.Asset.FilePath) && File.Exists(Path.Combine(selected.Asset.FilePath, "cyenginehub-package.json")), "Browser button opens the packaged Cosmos product with its JSON manifest");
-            if (ImGuiDiagnostics.IsHosted(browserWindow)) await ImGuiDiagnostics.ClickAsync(browserWindow, "native/Mes assets téléchargés");
-            else
-            {
-                var back = browserWindow.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Mes assets téléchargés"));
-                back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            }
+            await ImGuiDiagnostics.ClickAsync(browserWindow, "native/Mes assets téléchargés");
             await Task.Delay(500);
             Check(vm.IsConnectorLibrarySelected, "Browser toolbar returns to native library");
             rejectDownload = true;

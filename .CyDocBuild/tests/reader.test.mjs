@@ -56,8 +56,8 @@ test('Native F1/help bindings target only existing chapters, sections and media'
  for(const match of vm.matchAll(/OpenDocumentation\("([a-z0-9-]+)"(?:, "([a-z0-9-]+)")?(?:, "([a-z0-9-]+)")?\)/g))for(const locale of ['en','fr']){
   const page=docs.resolve(match[1],locale)?.page;assert(page,match[1]);if(match[2])assert(hasAnchor(page,match[2]));if(match[3])assert(page.html.includes('data-cydoc-id="'+match[3]+'"'));
  }
- const main=await readFile(new URL('../../src/CyEngineHub.Desktop/Views/MainWindow.axaml.cs',import.meta.url),'utf8');
- assert(main.includes('Key.F1')&&main.includes('ShowContextualDocumentationCommand.Execute(null)'));
+ const main=await readFile(new URL('../../src/CyEngineHub.Desktop/Views/MainWindow.cs',import.meta.url),'utf8');
+ assert(main.includes('SDL3.SDL.Keycode.F1')&&main.includes('ShowContextualDocumentationCommand.Execute(null)'));
  assert(main.includes('Path.Combine(AppContext.BaseDirectory, "Documentation")'));
 });
 test('SDK API contains signatures and imports without implementation bodies',()=>{

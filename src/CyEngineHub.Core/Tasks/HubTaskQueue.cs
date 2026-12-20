@@ -5,6 +5,8 @@ public sealed class HubTaskScheduler : IAsyncDisposable
     private readonly object _gate = new();
     private readonly List<WorkItem> _pending = [];
     private readonly HashSet<WorkItem> _running = [];
+    // A transfer keeps its path reservation and original cancellation handle across the handoff.
+    private readonly List<WorkItem> _awaitingInstallation = [];
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly Dictionary<Guid, WorkItem> _active = [];
     private readonly Dictionary<Guid, HubTaskSnapshot> _finished = [];
@@ -117,6 +119,14 @@ public sealed class HubTaskScheduler : IAsyncDisposable
                     }
                     continue;
                 }
+                foreach (var item in _awaitingInstallation.ToArray())
+                {
+                    if (item.ReadSnapshot().Status != HubTaskStatus.Queued) continue;
+                    var reason = CapacityWaitReason(item);
+                    if (reason is not null) { item.Waiting("Téléchargement terminé. " + reason); continue; }
+                    _awaitingInstallation.Remove(item);
+                    item.StartInstallation();
+                }
                 List<WorkItem> earlierWaiting = [];
                 foreach (var item in _pending.ToArray())
                 {
@@ -146,19 +156,43 @@ public sealed class HubTaskScheduler : IAsyncDisposable
                 item.SharedKeys.Intersect(active.Keys, StringComparer.OrdinalIgnoreCase).Any())
                 return $"En attente : le même pack/ressource est utilisé par « {active.Title} ».";
         }
+        return CapacityWaitReason(item);
+    }
+
+    private string? CapacityWaitReason(WorkItem item)
+    {
+        if (item.IsDownload)
+            return _running.Count(active => active.IsDownload) >= _downloadLimit
+                ? $"En attente : limite de {_downloadLimit} téléchargements simultanés." : null;
+
+        // Local installation and reconstruction have their own budget. A queued
+        // handoff owns its path but consumes neither a transfer nor a disk slot.
         foreach (var disk in item.Disks)
         {
-            var users = _running.Where(active => active.Disks.Any(other => other.Id.Equals(disk.Id, StringComparison.OrdinalIgnoreCase))).ToArray();
+            var users = _running.Where(active => !active.IsDownload && !active.WaitingForInstallation && active.Disks.Any(other => other.Id.Equals(disk.Id, StringComparison.OrdinalIgnoreCase))).ToArray();
             var limit = users.SelectMany(active => active.Disks).Where(other => other.Id.Equals(disk.Id, StringComparison.OrdinalIgnoreCase))
                 .Select(other => other.MaximumConcurrency).Append(disk.MaximumConcurrency).Min();
             if (users.Length >= limit)
                 return $"En attente : limite d’E/S sur {disk.Label} ({limit} opération(s) simultanée(s)).";
         }
-        var limitForLane = item.IsDownload ? _downloadLimit : item.IsInstallation ? 4 : _maximumConcurrency;
-        if (_running.Count(active => active.IsDownload == item.IsDownload && active.IsInstallation == item.IsInstallation) >= limitForLane)
-            return item.IsInstallation ? "En attente : limite de 4 installations simultanées." :
-                item.IsDownload ? $"En attente : limite de {_downloadLimit} téléchargements simultanés." : "En attente : une autre action est en cours.";
+        var limitForLane = item.IsInstallation ? 4 : _maximumConcurrency;
+        if (_running.Count(active => !active.IsDownload && !active.WaitingForInstallation &&
+                active.IsInstallation == item.IsInstallation) >= limitForLane)
+            return item.IsInstallation ? "En attente : limite de 4 installations simultanées." : "En attente : une autre action est en cours.";
         return null;
+    }
+
+    private Task BeginInstallationAsync(WorkItem item, CancellationToken token)
+    {
+        lock (_gate)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!item.IsDownload) throw new InvalidOperationException("Cette opération n’est pas en téléchargement.");
+            var ready = item.QueueInstallation();
+            _awaitingInstallation.Add(item);
+            Signal();
+            return ready.WaitAsync(token);
+        }
     }
 
     private static bool Overlap(string first, string second) =>
@@ -168,8 +202,8 @@ public sealed class HubTaskScheduler : IAsyncDisposable
 
     private async Task ExecuteAsync(WorkItem item)
     {
-        try { await item.ExecuteAsync().ConfigureAwait(false); }
-        finally { lock (_gate) { _running.Remove(item); Signal(); } }
+        try { await item.ExecuteAsync(BeginInstallationAsync).ConfigureAwait(false); }
+        finally { lock (_gate) { _awaitingInstallation.Remove(item); _running.Remove(item); Signal(); } }
     }
 
     public ValueTask DisposeAsync()
@@ -218,8 +252,30 @@ public sealed class HubTaskScheduler : IAsyncDisposable
 
         public Guid Id { get; }
         public string Title => _definition.Title;
-        public bool IsDownload => _definition.IsDownload;
-        public bool IsInstallation => _definition.IsInstallation;
+        private TaskCompletionSource? _installationReady;
+        public bool IsDownload => _definition.IsDownload && _installationReady is null;
+        public bool IsInstallation => _definition.IsInstallation || _installationReady is not null;
+        public bool WaitingForInstallation => _installationReady is { Task.IsCompleted: false };
+
+        public Task QueueInstallation()
+        {
+            _installationReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Update(current => current with
+            {
+                IsDownload = false, Status = HubTaskStatus.Queued, Stage = null, Progress = null,
+                Message = "Téléchargement terminé. En attente d’installation."
+            });
+            return _installationReady.Task;
+        }
+
+        public void StartInstallation()
+        {
+            Update(current => current with
+            {
+                Status = HubTaskStatus.Running, Stage = "Préparation", Message = "Téléchargement terminé. Préparation des fichiers…"
+            });
+            _installationReady!.TrySetResult();
+        }
         public string[] Paths { get; }
         public string[] Keys { get; }
         public string[] SharedKeys { get; }
@@ -243,19 +299,19 @@ public sealed class HubTaskScheduler : IAsyncDisposable
             HubTaskSnapshot snapshot;
             lock (_gate)
             {
-                if (_snapshot.Status == HubTaskStatus.Running)
+                if (_cancellation is not null && !_snapshot.FinishedAt.HasValue)
                 {
-                    _cancelCallbacks ??= _cancellation!.CancelAsync();
+                    _cancelCallbacks ??= _cancellation.CancelAsync();
                     return;
                 }
                 if (_snapshot.Status != HubTaskStatus.Queued) return;
-                snapshot = _snapshot = _snapshot with { Status = HubTaskStatus.Canceled, FinishedAt = DateTimeOffset.UtcNow };
+                snapshot = _snapshot = _snapshot with { Status = HubTaskStatus.Canceled, FinishedAt = DateTimeOffset.UtcNow, Message = "Annulé avant le démarrage." };
             }
             _changed(snapshot);
             _completion.TrySetResult(snapshot);
         }
 
-        public async Task ExecuteAsync()
+        public async Task ExecuteAsync(Func<WorkItem, CancellationToken, Task> beginInstallation)
         {
             HubTaskSnapshot started;
             using var cancellation = new CancellationTokenSource();
@@ -267,7 +323,8 @@ public sealed class HubTaskScheduler : IAsyncDisposable
             }
             _changed(started);
             var context = new HubTaskContext((progress, message, indeterminate, stage) => Update(snapshot => snapshot with
-            { Progress = indeterminate ? null : progress ?? snapshot.Progress, Message = message ?? snapshot.Message, Stage = stage }));
+            { Progress = indeterminate ? null : progress ?? snapshot.Progress, Message = message ?? snapshot.Message, Stage = stage }),
+                () => beginInstallation(this, cancellation.Token));
             try
             {
                 cancellation.Token.ThrowIfCancellationRequested();

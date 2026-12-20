@@ -164,14 +164,9 @@ public sealed partial class DirectFabApiClient : IDirectFabClient, IDisposable
         var rawDescription = descriptions
             .OrderByDescending(value => value.Length)
             .FirstOrDefault() ?? asset.RichDescription ?? asset.Description;
-        var images = new List<Uri>(asset.GalleryUris);
-        CollectFabMediaUris(document.RootElement, images, 0);
         return new RemoteFabProductDetails(
             NormalizeRichText(rawDescription),
-            images
-                .DistinctBy(uri => uri.AbsoluteUri, StringComparer.OrdinalIgnoreCase)
-                .Take(32)
-                .ToArray()) { RichDescription = rawDescription };
+            FabGalleryImages.SelectBest(asset.GalleryUris, document.RootElement)) { RichDescription = rawDescription };
     }
 
     public async Task<DirectFabDownloadEstimate?> EstimateDownloadAsync(RemoteFabAsset asset, RemoteFabProjectVersion version,
@@ -683,38 +678,6 @@ public sealed partial class DirectFabApiClient : IDirectFabClient, IDisposable
             foreach (var item in element.EnumerateArray())
             {
                 CollectNamedStrings(item, results, depth + 1, propertyNames);
-            }
-        }
-    }
-
-    private static void CollectFabMediaUris(JsonElement element, List<Uri> images, int depth)
-    {
-        if (depth > 12 || images.Count >= 64)
-        {
-            return;
-        }
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var property in element.EnumerateObject())
-            {
-                if (property.Value.ValueKind == JsonValueKind.String &&
-                    (property.Name.Contains("url", StringComparison.OrdinalIgnoreCase) ||
-                     property.Name.Contains("image", StringComparison.OrdinalIgnoreCase) ||
-                     property.Name.Contains("src", StringComparison.OrdinalIgnoreCase)) &&
-                    TryHttpsUri(property.Value.GetString()) is { } uri &&
-                    (uri.Host.Equals("media.fab.com", StringComparison.OrdinalIgnoreCase) ||
-                     uri.Host.EndsWith(".media.fab.com", StringComparison.OrdinalIgnoreCase)))
-                {
-                    images.Add(uri);
-                }
-                CollectFabMediaUris(property.Value, images, depth + 1);
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                CollectFabMediaUris(item, images, depth + 1);
             }
         }
     }

@@ -22,13 +22,15 @@ public sealed partial class MainWindowViewModel
     {
         if (_taskRows.TryGetValue(task.Id, out var row))
         {
-            var statusChanged = row.TaskStatus != task.Status;
+            var statusChanged = row.TaskStatus != task.Status || row.IsDownload != task.IsDownload;
             row.ApplySnapshot(task);
+            ShowEngineChangeStatus(row);
             return statusChanged;
         }
 
         row = new TaskItemViewModel(task, CancelTask, NavigateTaskLink);
         _taskRows.Add(task.Id, row);
+        ShowEngineChangeStatus(row);
         var index = 0;
         while (index < Tasks.Count && Tasks[index].CreatedAt > task.CreatedAt) index++;
         Tasks.Insert(index, row);

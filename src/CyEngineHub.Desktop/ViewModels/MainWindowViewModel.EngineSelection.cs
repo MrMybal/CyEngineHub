@@ -23,7 +23,7 @@ public sealed partial class MainWindowViewModel
                     item.CancelCommand.Execute(null);
             }
             else if (action == "updates")
-                await CheckOfficialEngineUpdatesAsync(true, selected).ConfigureAwait(true);
+                await CheckEngineUpdatesAsync(selected).ConfigureAwait(true);
             else if (action == "size")
                 await AnalyzeEngineSizesAsync(selected).ConfigureAwait(true);
             else if (action == "check")

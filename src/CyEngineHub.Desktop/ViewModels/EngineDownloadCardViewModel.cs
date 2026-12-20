@@ -37,7 +37,7 @@ public sealed class EngineDownloadCardViewModel : ObservableObject
     public double ProgressPercent => (_snapshot.Progress ?? 0) * 100;
     public string StatusLabel => _registrationFailure is not null ? "Échec de l’ajout" : IsCancellationRequested ? "Annulation…" : _snapshot.Status switch
     {
-        HubTaskStatus.Queued => "En attente", HubTaskStatus.Running => "En téléchargement",
+        HubTaskStatus.Queued => "En attente", HubTaskStatus.Running => _snapshot.Stage ?? (_snapshot.IsDownload ? "En téléchargement" : "Installation"),
         HubTaskStatus.Completed => "Installation terminée", HubTaskStatus.Canceled => "Annulé",
         HubTaskStatus.Failed => "Échec", _ => "—"
     };

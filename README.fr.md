@@ -13,8 +13,8 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPL-3.0-only</strong></a></p>
-      <p><sub>Version</sub><br><a href="docs/releases/v2.0.0-alpha.50.md"><strong>2.0.0-alpha.50</strong></a><br><strong>ALPHA</strong></p>
-      <p><a href="https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.50/CyEngineHub-2.0.0-alpha.50-win-x64-setup.exe"><strong>Télécharger</strong></a><br><sub>Windows 10/11 x64</sub></p>
+      <p><sub>Version</sub><br><a href="docs/releases/v2.0.0-alpha.51.md"><strong>2.0.0-alpha.51</strong></a><br><strong>ALPHA</strong></p>
+      <p><a href="https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.51/CyEngineHub-2.0.0-alpha.51-win-x64-setup.exe"><strong>Télécharger</strong></a><br><sub>Windows 10/11 x64</sub></p>
     </td>
   </tr>
 </table>
@@ -23,19 +23,19 @@
 
 Un hub de développement local pour gérer moteurs de jeu, projets et bibliothèques d’assets sous Windows. Unreal Engine bénéficie de l’intégration la plus poussée ; Unity, Godot et CRYENGINE disposent aussi de providers locaux. Organisez vos installations, préparez vos projets et installez les assets auxquels vous avez droit depuis une seule application.
 
-> **ALPHA · 2.0.0-alpha.50**
+> **ALPHA · 2.0.0-alpha.51**
 >
-> Les nouveaux téléchargements utilisent par défaut un dossier sans compression. Le ZIP reste disponible par marketplace. Cette version améliore le contraste des sélections, la reprise des transferts et les contrôles d’installation. [Notes de version et migration](docs/releases/v2.0.0-alpha.50.md)
+> CyEngineHub utilise désormais CyUI et SDL3. Mettez plusieurs moteurs en file, vérifiez les révisions Epic et les branches Git suivies au démarrage et consultez la place occupée par dossier de bibliothèque. [Notes de version et migration](docs/releases/v2.0.0-alpha.51.md)
 
 [![Catalogue des moteurs CyEngineHub avec trois installations Unreal fictives](docs/screenshots/engines.png)](docs/screenshots/engines.png)
 
-Les captures sont de véritables images non retouchées de la build de développement alpha.41, avec des données de démonstration fictives et aucun compte connecté. Elles peuvent différer de l’alpha.50. Cliquez sur une image pour l’afficher en taille réelle.
+Les captures sont de véritables images non retouchées de la build de développement alpha.41, avec des données de démonstration fictives et aucun compte connecté. Elles peuvent différer de l’alpha.51. Cliquez sur une image pour l’afficher en taille réelle.
 
 <a id="interface-officielle-v2"></a>
 
 ## À propos de CyEngineHub
 
-Parcourez les moteurs et projets en cartes ou listes triables, recherchez et filtrez le catalogue, conservez des favoris et ouvrez une fiche au double-clic. L’interface par défaut utilise CyUI modulaire / Dear ImGui, avec thèmes et densité mémorisés ; Avalonia fournit les fenêtres natives, les surfaces graphiques et les sélecteurs de fichiers Windows. `--classic` reste un recours temporaire en cas de problème graphique.
+Parcourez les moteurs et projets en cartes ou listes triables, recherchez et filtrez le catalogue, conservez des favoris et ouvrez une fiche au double-clic. CyUI et Dear ImGui dessinent l’interface et conservent vos préférences de thème et de densité. SDL3 gère les fenêtres, le contexte OpenGL 3.3, les entrées, le presse-papiers et les sélecteurs de fichiers.
 
 Créez un projet Unreal Blueprint ou C++ avec un moteur identifié, un dossier de destination, un profil réutilisable, des plugins, des overrides INI et des scripts post-création. Les fiches projet donnent accès aux builds, aux diagnostics des toolchains et à la gestion des plugins. Actions suit les compilations, installations et analyses séparément de Téléchargements ; les transferts continuent pendant la navigation, avec concurrence réglable, annulation et reprise.
 
@@ -56,7 +56,7 @@ Inspectez une variante téléchargée, sélectionnez une méthode d’installati
 - **Bibliothèques** : recherche, filtres, collections et groupes de packs ; compression par marketplace, quotas, bibliothèques ordonnées et emplacements séparés pour cache/téléchargements. Une installation de version locale peut réutiliser un package exploitable déjà présent.
 - **Conversions** : chaînes de scripts configurables, dérivés locaux, extensions de conversion des sources et conversion expérimentale entre versions Unreal. La réparation optionnelle par agent CyMCPSDK exige un consentement distinct pour l’exécution de code.
 - **Assistant et MCP.** Dans Paramètres → IA / MCP, pilotez les mêmes opérations avec le chat, le CLI JSON ou un client HTTP local. En Free, l’adresse suffit. [Configuration, commandes et autorisations](docs/ai-mcp.md)
-- **Client éditeur Unreal** : un plugin Alpha optionnel, installé séparément, propose recherche dans la bibliothèque possédée, installation additive dans le projet ouvert et progression des tâches. Les ZIP précompilés sont des [fichiers de release séparés](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.50) ; une compatibilité exacte avec le build moteur est nécessaire.
+- **Client éditeur Unreal** : un plugin Alpha optionnel, installé séparément, propose recherche dans la bibliothèque possédée, installation additive dans le projet ouvert et progression des tâches. Les ZIP précompilés sont des [fichiers de release séparés](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.51) ; une compatibilité exacte avec le build moteur est nécessaire.
 - **Documentation intégrée** : Aide / F1 ouvre le [lecteur HTML CyDoc 0.2.0](https://mrmybal.github.io/CyEngineHub/Documentation.html#/fr/welcome) : 25 chapitres utilisateur en anglais et français, parcours guidés, recherche par section, tutoriels illustrés, références SDK publiques et schémas agrandissables dans la fenêtre.
 
 <a id="limites-importantes"></a>
@@ -75,11 +75,11 @@ L’accès aux marketplaces nécessite votre compte et vos droits sur les assets
 
 Les builds publiés ciblent **Windows 10/11 x64**. Le runtime .NET est inclus ; le SDK .NET sert uniquement à compiler les sources. L’hébergement du navigateur et de l’aide intégrés sous Windows utilise le runtime WebView2 de Microsoft, installé séparément. Les exécutables Alpha ne sont pas signés avec Authenticode : Windows peut afficher un avertissement.
 
-1. [Téléchargez l’installateur Windows alpha.50](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.50/CyEngineHub-2.0.0-alpha.50-win-x64-setup.exe), ou choisissez le [ZIP portable complet](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.50/CyEngineHub-2.0.0-alpha.50-win-x64-portable.zip).
+1. [Téléchargez l’installateur Windows alpha.51](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.51/CyEngineHub-2.0.0-alpha.51-win-x64-setup.exe), ou choisissez le [ZIP portable complet](https://github.com/MrMybal/CyEngineHub/releases/download/v2.0.0-alpha.51/CyEngineHub-2.0.0-alpha.51-win-x64-portable.zip).
 2. Lancez l’installateur par utilisateur. Il propose `%LOCALAPPDATA%/Programs/CyEngineHub` ; vous pouvez choisir un autre dossier accessible en écriture, avec élévation seulement si cet emplacement l’exige. Pour le ZIP, extrayez **tous** les fichiers ensemble avant de lancer `CyEngineHub.Desktop.exe`.
 3. Ouvrez l’application, vérifiez les moteurs/projets détectés et configurez les connexions et dossiers de bibliothèque nécessaires. L’ajout d’un compte marketplace reste optionnel.
 
-Les [fichiers et empreintes de la release](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.50) comprennent `SHA256SUMS.txt`. Le plugin éditeur est une installation optionnelle distincte ; suivez son [guide d’installation et de compatibilité](docs/unreal-editor-plugin.md).
+Les [fichiers et empreintes de la release](https://github.com/MrMybal/CyEngineHub/releases/tag/v2.0.0-alpha.51) comprennent `SHA256SUMS.txt`. Le plugin éditeur est une installation optionnelle distincte ; suivez son [guide d’installation et de compatibilité](docs/unreal-editor-plugin.md).
 
 Le nouveau format par défaut s’applique aux profils sans préférence. Les choix enregistrés et les contenus existants sont conservés. Les installations existantes gardent leur emplacement, y compris un ancien dossier suffixé. Ne renommez pas un dossier installé et ne modifiez pas ses reçus. Si la destination normale contient une ancienne installation Inno, sauvegardez son profil hors du dossier du programme, fermez-la et utilisez son désinstalleur vérifié avant le setup ; ne contournez pas une cible occupée par un suffixe. Voir la [procédure d’installation et de changement d’emplacement](docs/application-updates.md#installation-directory).
 
@@ -144,7 +144,7 @@ Le code propre à CyEngineHub, les scripts intégrés et sa documentation sont s
 
 | Bibliothèque · sources | Licence · texte | Utilisation / périmètre |
 | --- | --- | --- |
-| [Avalonia 12.1.1](https://github.com/AvaloniaUI/Avalonia) | [MIT](https://licenses.nuget.org/MIT) et notices des packages | Fenêtres natives, rendu, dialogues et interface classique de secours. |
+| [SDL3](https://github.com/libsdl-org/SDL) et [SDL3-CS](https://github.com/edwardgushchin/SDL3-CS) | zlib | Fenêtres, entrées et dialogues natifs. |
 | [CyUI 1.3.0](https://github.com/MrMybal/CyUI) | [MIT](LICENCES/CyUI/LICENSE) | Modules d’interface native épinglés ; les composants Lexilla/Scintilla/SciTE conservent [leurs notices](LICENCES/CyUI/THIRD_PARTY_NOTICES.md). |
 | [Dear ImGui 1.92.1](https://github.com/ocornut/imgui) / [cimgui](https://github.com/JunaMeinhold/cimgui) | [MIT](LICENCES/DearImGui/LICENSE.txt) / [MIT](LICENCES/cimgui/LICENSE) | Contrôles natifs et bridge C ABI de l’application. |
 | [Hexa.NET.ImGui 2.2.8.5](https://github.com/HexaEngine/Hexa.NET.ImGui) / [HexaGen.Runtime](https://github.com/HexaEngine/HexaGen) | [MIT](LICENCES/Hexa.NET.ImGui/LICENSE.txt) / [MIT](LICENCES/HexaGen.Runtime/LICENSE.txt) | Liaisons .NET/natives. |
@@ -172,7 +172,7 @@ Ces tableaux indexent les composants principaux ; ils ne constituent ni les noti
 
 - [Documentation française](https://mrmybal.github.io/CyEngineHub/Documentation.html#/fr/welcome) · [Documentation anglaise](https://mrmybal.github.io/CyEngineHub/Documentation.html#/en/welcome) — le véritable lecteur HTML, également livré hors ligne.
 - [Dépôt des sources](https://github.com/MrMybal/CyEngineHub) · [Releases](https://github.com/MrMybal/CyEngineHub/releases) · [Suivi des problèmes](https://github.com/MrMybal/CyEngineHub/issues).
-- [Notes alpha.50](docs/releases/v2.0.0-alpha.50.md) · [Périmètre des licences](LICENSING.md).
+- [Notes alpha.51](docs/releases/v2.0.0-alpha.51.md) · [Périmètre des licences](LICENSING.md).
 - Références développeur : [architecture](docs/architecture.md), [SDK d’extensions](docs/extensions.md), [convertisseurs de sources](docs/source-converters.md), [configuration MCP optionnelle](extensions/builtin/cyenginehub.unreal-version-bridge/mcp/README.md).
 
 <a id="optional-megascans-catalog-access"></a>

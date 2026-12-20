@@ -148,14 +148,15 @@ internal sealed unsafe partial class ImGuiWorkspace
             var height = Gui.GetFrameHeight() + Gui.GetStyle().CellPadding.Y * 2;
             Clipped(items.Length, height, index =>
             {
-                var item = items[index]; Gui.PushID(item.Installation.Id); Gui.TableNextRow(ImGuiTableRowFlags.None, height); Gui.TableNextColumn();
+                var item = items[index]; Gui.PushID(index); Gui.TableNextRow(ImGuiTableRowFlags.None, height); Gui.TableNextColumn();
                 if (Gui.Selectable(Elide(item.Name, Gui.GetContentRegionAvail().X) + "###toolchain", ReferenceEquals(item, _selectedToolchainInstallation),
                     ImGuiSelectableFlags.SpanAllColumns, new(0, Gui.GetFrameHeight()))) _selectedToolchainInstallation = item;
                 Record("toolchain-row/" + item.Installation.Id);
+                Record("sdk-version/" + item.Installation.Id + "/" + item.Version);
                 Gui.TableNextColumn(); Gui.TextUnformatted(item.Version);
                 Gui.TableNextColumn();
                 var ready = item.Installation.Health == ToolchainHealth.Ready;
-                Gui.TextColored(ready ? ImGuiTheme.Success : ImGuiTheme.Warning, ready ? "Détecté" : item.Installation.Health == ToolchainHealth.Missing ? "Manquant" : "À vérifier");
+                Gui.TextColored(ready ? ImGuiTheme.Success : item.Installation.Health == ToolchainHealth.Missing ? ImGuiTheme.Rgb(0xE8747C) : ImGuiTheme.Warning, ready ? "Détecté" : item.Installation.Health == ToolchainHealth.Missing ? "Manquant" : "À vérifier");
                 Gui.TableNextColumn(); Gui.TextUnformatted(Elide(item.Path, Gui.GetContentRegionAvail().X));
                 if (Gui.IsItemHovered()) TextTooltip(item.Path);
                 Gui.TableNextColumn(); Gui.TextUnformatted(Elide(item.Source, Gui.GetContentRegionAvail().X)); Gui.PopID();
@@ -167,6 +168,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         if (_selectedToolchainInstallation is { } selected)
         {
             Gui.TextWrapped(selected.Name); Gui.TextColored(ImGuiTheme.AccentLabel, selected.Version + " · " + selected.Kind);
+            Record("selected-sdk/" + selected.Version);
             Gui.TextWrapped(selected.Path); Gui.TextWrapped(selected.IssueSummary);
             Gui.Spacing(); ActionButton(selected, "Ouvrir le dossier", "OpenFolderCommand");
             Gui.TextWrapped("Détecté ne signifie pas compatible avec tous les moteurs. Consultez Diagnostic détaillé pour les versions requises.");

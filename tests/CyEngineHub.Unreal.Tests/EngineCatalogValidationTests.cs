@@ -44,6 +44,42 @@ public sealed class EngineCatalogValidationTests : IDisposable
         Assert.NotEqual(EngineHealth.Broken, validated.Health);
     }
 
+    [Theory]
+    [InlineData("UE_5.9", true, true)]
+    [InlineData("UE_5.9", false, true)]
+    [InlineData("UE_5.8", true, false)]
+    [InlineData("FabPlugin_5.9", false, false)]
+    public async Task RegistryAssociationDoesNotMaskInstalledEngineManifest(string app, bool hub, bool official)
+    {
+        var engine = Cached("Custom", EngineInstallationType.InstalledBuild);
+        var build = Directory.CreateDirectory(Path.Combine(engine.RootPath, "Engine", "Build"));
+        Directory.CreateDirectory(Path.GetDirectoryName(engine.EditorPath)!);
+        File.WriteAllText(engine.EditorPath, "");
+        File.WriteAllText(Path.Combine(build.FullName, "InstalledBuild.txt"), "");
+        File.WriteAllText(Path.Combine(build.FullName, "Build.version"), "{\"MajorVersion\":5,\"MinorVersion\":9}");
+        var store = Directory.CreateDirectory(Path.Combine(engine.RootPath, ".egstore"));
+        var file = hub ? Path.Combine(engine.RootPath, ".cyenginehub-install.manifest") : Path.Combine(store.FullName, "data.manifest");
+        var data = new byte[19 + app.Length];
+        BitConverter.GetBytes(data.Length).CopyTo(data, 0);
+        BitConverter.GetBytes(app.Length + 1).CopyTo(data, 14);
+        System.Text.Encoding.ASCII.GetBytes(app).CopyTo(data, 18);
+        using var buffer = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(buffer, System.IO.Compression.CompressionLevel.Fastest, true)) z.Write(data);
+        using (var writer = new BinaryWriter(File.Create(file)))
+        {
+            writer.Write(0x44BEC00C);
+            writer.Write(41);
+            writer.Write(data.Length);
+            writer.Write((int)buffer.Length);
+            writer.Write(new byte[20]);
+            writer.Write((byte)1);
+            writer.Write(21);
+            writer.Write(buffer.ToArray());
+        }
+        var actual = Assert.Single(await EngineCatalogValidation.ValidateAsync([engine]));
+        Assert.Equal(official ? EngineInstallationType.EpicBinary : EngineInstallationType.InstalledBuild, actual.Type);
+    }
+
     private UnrealEngineInstallation Cached(string folder, EngineInstallationType type)
     {
         var path = Path.Combine(_root, folder);

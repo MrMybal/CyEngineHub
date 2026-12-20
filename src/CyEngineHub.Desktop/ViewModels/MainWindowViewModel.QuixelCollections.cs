@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using Avalonia.Threading;
 using CyEngineHub.Fab.Remote;
 
 namespace CyEngineHub.Desktop.ViewModels;
@@ -18,7 +17,7 @@ public sealed partial class MainWindowViewModel
     private DateTimeOffset? _quixelCollectionsUpdatedAt;
     private int _quixelCollectionsNavigation;
     private double _quixelCollectionsSpinnerAngle;
-    private DispatcherTimer? _quixelCollectionsSpinner;
+    private UiTimer? _quixelCollectionsSpinner;
 
     public ICommand ShowQuixelAssetsTabCommand { get; private set; } = null!;
     public ICommand ShowQuixelCollectionsTabCommand { get; private set; } = null!;
@@ -55,7 +54,7 @@ public sealed partial class MainWindowViewModel
             {
                 if (_quixelCollectionsSpinner is null)
                 {
-                    _quixelCollectionsSpinner = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+                    _quixelCollectionsSpinner = new UiTimer { Interval = TimeSpan.FromMilliseconds(60) };
                     _quixelCollectionsSpinner.Tick += (_, _) => QuixelCollectionsSpinnerAngle = (QuixelCollectionsSpinnerAngle + 24) % 360;
                 }
                 _quixelCollectionsSpinner.Start();

@@ -113,10 +113,12 @@ public sealed class EpicParallelDownloadTests : IDisposable
         Assert.True(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length) < 1024 * 1024);
     }
 
-    [Fact]
-    public async Task ComponentDownloadsUseTheSameParallelPipelineAndPreserveUnrelatedFiles()
+    [Theory]
+    [InlineData("normal")]
+    [InlineData("reserialized")]
+    public async Task ComponentDownloadsUseTheSameParallelPipelineAndPreserveUnrelatedFiles(string mode)
     {
-        using var handler = new FixtureHandler("normal");
+        using var handler = new FixtureHandler(mode);
         using var http = new HttpClient(handler);
         var session = new FixtureSession();
         using var direct = new DirectFabApiClient(http, session);
@@ -125,11 +127,21 @@ public sealed class EpicParallelDownloadTests : IDisposable
         var target = Path.Combine(_root, "Components");
         Directory.CreateDirectory(Path.Combine(target, "Engine"));
         await File.WriteAllTextAsync(Path.Combine(target, "Engine", "keep.txt"), "unchanged");
-        var operation = backend.UpdateComponentsAsync(new("qa", "UE_QA", "5.6", "QA"), target, ["linux"]);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var install = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var progress = new ScheduledEngineProgress(_ => { }, () => { ready.SetResult(); return install.Task; });
+        var operation = backend.UpdateComponentsAsync(new("qa", "UE_QA", "5.6", "QA"), target, ["linux"], progress);
         await handler.FourRequests.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.False(ready.Task.IsCompleted);
         handler.Release.TrySetResult();
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.Equal(12, handler.Attempts.Count);
+        Assert.False(File.Exists(Path.Combine(target, "Engine", "QA0.dat")));
+        Assert.Empty(Directory.EnumerateFiles(target + ".cyenginehub-components/files", "*", SearchOption.AllDirectories));
+        install.SetResult();
         var result = await operation;
         Assert.Equal(12, result.InstalledFileCount);
+        Assert.All(handler.Attempts.Values, attempts => Assert.Equal(1, attempts));
         Assert.InRange(handler.Peak, 2, 4);
         Assert.Equal("unchanged", await File.ReadAllTextAsync(Path.Combine(target, "Engine", "keep.txt")));
         for (var i = 0; i < 12; i++) Assert.Equal(FixtureHandler.Payload(i), await File.ReadAllBytesAsync(Path.Combine(target, "Engine", $"QA{i}.dat")));
@@ -303,7 +315,7 @@ public sealed class EpicParallelDownloadTests : IDisposable
                 if (index == 1 && mode == "retry" && attempt == 1) return new(HttpStatusCode.ServiceUnavailable);
                 if (index == 1 && mode == "timeout-once" && attempt == 1) throw new TaskCanceledException("Synthetic HTTP timeout");
                 var bytes = Chunk(index);
-                if (mode.StartsWith("header-upgrade", StringComparison.Ordinal)) bytes = UpgradedChunk(index);
+                if (mode == "reserialized" || mode.StartsWith("header-upgrade", StringComparison.Ordinal)) bytes = UpgradedChunk(index);
                 if (index == 1 && mode == "midcancel") return new(HttpStatusCode.OK) { Content = new SlowContent(InsideStream) };
                 if (index == 1 && mode == "short") bytes = bytes[..^1];
                 if (index == 1 && (mode == "truncated-once" && attempt == 1 || mode == "long-transient" && attempt <= 4)) bytes = bytes[..^1];
@@ -325,6 +337,9 @@ public sealed class EpicParallelDownloadTests : IDisposable
                     ["FileChunkParts"] = new[] { new Dictionary<string, string> { ["Guid"] = GuidFor(index), ["Offset"] = Blob(BitConverter.GetBytes(0U)), ["Size"] = Blob(BitConverter.GetBytes(1024U)) } },
                     ["InstallTags"] = LinuxTags
                 }),
+                ["ChunkShaList"] = mode == "reserialized"
+                    ? indices.ToDictionary(GuidFor, index => Convert.ToHexString(SHA1.HashData(Payload(index))))
+                    : new Dictionary<string, string>(),
                 ["ChunkHashList"] = indices.ToDictionary(GuidFor, _ => Blob(BitConverter.GetBytes(1UL))),
                 ["DataGroupList"] = indices.ToDictionary(GuidFor, _ => Blob([7])),
                 ["ChunkFilesizeList"] = indices.ToDictionary(GuidFor, index => Blob(BitConverter.GetBytes((long)(mode.StartsWith("header-upgrade", StringComparison.Ordinal) ? UpgradedChunk(index).Length - 4 : Chunk(index).Length))))

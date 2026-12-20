@@ -57,10 +57,16 @@ public sealed class HubTaskContext
 {
     private readonly Action<double?, string?, bool, string?> _report;
 
-    internal HubTaskContext(Action<double?, string?, bool, string?> report)
+    private readonly Func<Task> _beginInstallation;
+
+    internal HubTaskContext(Action<double?, string?, bool, string?> report, Func<Task> beginInstallation)
     {
         _report = report;
+        _beginInstallation = beginInstallation;
     }
+
+    /// <summary>Release the shared download slot and wait for disk capacity without releasing the target path.</summary>
+    public Task BeginInstallationAsync() => _beginInstallation();
 
     public void Report(double? progress = null, string? message = null)
     {

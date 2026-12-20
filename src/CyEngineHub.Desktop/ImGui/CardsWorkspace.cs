@@ -1,5 +1,4 @@
 using System.Numerics;
-using Avalonia.Media.Imaging;
 using CyEngineHub.Desktop.ViewModels;
 using Hexa.NET.ImGui;
 using Gui = Hexa.NET.ImGui.ImGui;
@@ -98,7 +97,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         }, binding);
     }
 
-    private void DrawMinimalLibraryCard(object item, string name, Bitmap? thumbnail, float width, float height, string id, string placeholder, string command)
+    private void DrawMinimalLibraryCard(object item, string name, HubImage? thumbnail, float width, float height, string id, string placeholder, string command)
     {
         Gui.BeginChild("minimal-asset", new(width, height), ImGuiChildFlags.Borders, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         CardImage(thumbnail, 95 * UiScale, placeholder.ToUpperInvariant());
@@ -128,7 +127,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             }
             var command = item is QuixelCollectionCardViewModel or ConnectorAssetViewModel ? "OpenCommand" : item is FabLocalContentPackCardViewModel ? "UseForImportCommand" : "UseCommand";
             var id = binding + "/" + MainWindowViewModel.ResourceIdentity(item);
-            DrawMinimalLibraryCard(item, Value(item, "Name"), UiBinding.Read(item, "{Binding Thumbnail}") as Bitmap,
+            DrawMinimalLibraryCard(item, Value(item, "Name"), UiBinding.Read(item, "{Binding Thumbnail}") as HubImage,
                 180 * UiScale, 150 * UiScale, id, item is ConnectorAssetViewModel ? "PACK" : "MEGASCANS", command);
             VisibleRows[binding] = VisibleRows.GetValueOrDefault(binding) + 1;
         }, binding);
@@ -197,7 +196,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         Record("asset/card/" + asset.Asset.AssetId);
     }
 
-    private void CardImage(Bitmap? bitmap, float height, string placeholder)
+    private void CardImage(HubImage? bitmap, float height, string placeholder)
     {
         var position = Gui.GetCursorScreenPos();
         var size = new Vector2(Gui.GetContentRegionAvail().X, height);
@@ -249,7 +248,7 @@ internal sealed unsafe partial class ImGuiWorkspace
         var end = start + new Vector2(width, height);
         draw.PushClipRect(start, end, true);
         draw.AddRectFilled(start, start + new Vector2(size), Gui.ColorConvertFloat4ToU32(ImGuiTheme.Input), 3);
-        if (UiBinding.Read(item, "{Binding Thumbnail}") is Bitmap bitmap)
+        if (UiBinding.Read(item, "{Binding Thumbnail}") is HubImage bitmap)
         {
             var factor = size / Math.Max(bitmap.PixelSize.Width, bitmap.PixelSize.Height);
             var imageSize = new Vector2(bitmap.PixelSize.Width, bitmap.PixelSize.Height) * factor;
@@ -273,7 +272,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             if (official) Gui.PushStyleColor(ImGuiCol.ChildBg, Flag(item, "IsInstallationAvailable") ? ImGuiTheme.OfficialRow : ImGuiTheme.Input);
             Gui.BeginChild("minimal-resource", new(180 * UiScale, 150 * UiScale), ImGuiChildFlags.Borders,
                 ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-            CardImage(UiBinding.Read(item, "{Binding Thumbnail}") as Bitmap, 95 * UiScale, engines ? "MOTEUR" : "PROJET");
+            CardImage(UiBinding.Read(item, "{Binding Thumbnail}") as HubImage, 95 * UiScale, engines ? "MOTEUR" : "PROJET");
             CardTitle(ResourceName(item), 2);
             CardInteraction(item, "resource/" + ResourceName(item), new(float.PositiveInfinity), () => SelectResource(item, items, engines), selected);
             if (selected) Elements["card/selected/resource/" + ResourceName(item)] = Elements.GetValueOrDefault("card/body/resource/" + ResourceName(item));
@@ -300,7 +299,7 @@ internal sealed unsafe partial class ImGuiWorkspace
             if (selected) Gui.PushStyleColor(ImGuiCol.Border, ImGuiTheme.Accent);
             Gui.BeginChild("resource", new(270 * UiScale, 285 * UiScale), ImGuiChildFlags.Borders,
                 ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-            CardImage(UiBinding.Read(item, "{Binding Thumbnail}") as Bitmap, (item is EngineDownloadCardViewModel ? 85 : 110) * UiScale, engines ? "UNREAL ENGINE" : "PROJET");
+            CardImage(UiBinding.Read(item, "{Binding Thumbnail}") as HubImage, (item is EngineDownloadCardViewModel ? 85 : 110) * UiScale, engines ? "UNREAL ENGINE" : "PROJET");
             CardTitle(ResourceName(item), 2);
             if (official) Record("official-engine/" + Value(item, "Path"));
             Record("row/" + ResourceName(item));
@@ -317,6 +316,8 @@ internal sealed unsafe partial class ImGuiWorkspace
             }
             else Gui.TextDisabled(engines ? Value(item, "EffectiveSizeLabel") : (_root as MainWindowViewModel)?.ResourceSizeLabel(item) ?? Value(item, "HealthLabel"));
             if (official && item is not EngineDownloadCardViewModel) Gui.TextColored(Flag(item, "OfficialUpdateAvailable") ? ImGuiTheme.Warning : ImGuiTheme.Muted, Value(item, "OfficialUpdateLabel"));
+            if (item is EngineCardViewModel { IsOfficialEpic: false, HasGitCheck: true } source)
+                DrawGitRevision(source);
             var footerY = 285 * UiScale - Gui.GetStyle().WindowPadding.Y - Gui.GetFrameHeight() - 1;
             Gui.SetCursorPosY(footerY);
             var actionsMin = Gui.GetCursorScreenPos();

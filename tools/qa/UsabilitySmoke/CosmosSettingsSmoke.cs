@@ -1,5 +1,3 @@
-using Avalonia.Controls;
-using Avalonia.Input;
 using CyEngineHub.Core.Settings;
 using CyEngineHub.Desktop.ImGui;
 using CyEngineHub.Desktop.ViewModels;
@@ -135,7 +133,7 @@ partial class Program
         async Task Edit(string element, string value)
         {
             await ImGuiDiagnostics.ClickAsync(window, element);
-            await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Control);
+            await ImGuiDiagnostics.KeyAsync(window, Key.A, KeyModifiers.Ctrl);
             await ImGuiDiagnostics.TextAsync(window, value);
         }
     }

@@ -31,9 +31,7 @@ internal sealed unsafe partial class ImGuiWorkspace
 
         if (enlarged)
         {
-            Gui.TextUnformatted(card.Name);
-            if (Gui.Button("Fermer (Échap)")) Execute(vm, "{Binding CloseFabImagePreviewCommand}");
-            Record("gallery-close"); Gui.SameLine();
+            Gui.Separator();
             GalleryNavigation(card);
             Gui.SameLine();
             Gui.BeginDisabled(_galleryZoom <= 1);
